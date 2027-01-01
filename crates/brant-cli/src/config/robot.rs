@@ -54,6 +54,26 @@ pub struct DriveRouteConfig {
     /// 6 s to each way.
     /// Unit: seconds. Default: `1.5`.
     pub look_ahead_s: f64,
+    /// What the robot makes of ground of which its map says nothing.
+    ///
+    /// - `"closed"`: it never goes there. That is right in a building, whose rooms it has seen before it sets out.
+    /// - `"open"`: it goes there, and around what its lidar sees on the way. That is right outdoors, where there is nothing around the
+    ///   robot that a lidar could see. It then needs no `way` in the floor plan, and a goal may be far beyond the map. Nothing tells it of a
+    ///   ditch or a slope: close such places with a `[[zone]]`.
+    ///
+    /// Unit: none (dimensionless or a table). Default: `"closed"`.
+    pub unseen_ground: UnseenGround,
+}
+
+/// What a robot makes of ground that nobody has seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnseenGround {
+    /// It never goes there.
+    #[default]
+    Closed,
+    /// It goes there, and around what it sees on the way.
+    Open,
 }
 
 impl Default for DriveRouteConfig {
@@ -73,6 +93,7 @@ impl Default for DriveRouteConfig {
             speeds_tried: 7,
             turns_tried: 21,
             look_ahead_s: 1.5,
+            unseen_ground: UnseenGround::Closed,
         }
     }
 }

@@ -218,6 +218,10 @@ pub struct DriveSummary {
     pub is_commanded: bool,
     /// Whether it had a map from the start.
     pub had_map: bool,
+    /// Whether somebody steered it along the `way` of the floor plan first. If not, and if it had no map, it set out for its goals at once.
+    pub was_steered: bool,
+    /// Whether it had a GNSS receiver.
+    pub has_gnss: bool,
     /// One for each goal, in their order. If the robot [stopped](Self::stopped), those that it hasn't come to are missing.
     pub goals: Vec<GoalSummary>,
     /// How the robot brought a tool over the floor, if it has one and came as far as that.
@@ -324,38 +328,33 @@ impl DriveSummary {
         )
     }
 
-    fn errors_table(&self) -> String {
-        let row =
-            |name: &str, [rms, largest]: [f64; 2]| [name.to_owned(), format!("{rms:.3}"), format!("{largest:.3}")];
-        let (position, heading) = (&self.position_error, &self.heading_error);
-        let rows = [
-            row(
-                "position (m)",
-                [position.rms, position.largest].map(|error| error.get::<meter>()),
-            ),
-            row(
-                "heading (degrees)",
-                [heading.rms, heading.largest].map(|error| error.get::<angle::degree>()),
-            ),
-        ];
-        table(["error on the map", "RMS", "largest"], &rows)
-    }
-}
-
-impl Display for DriveSummary {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let (duration, mapped) = (self.duration.as_seconds(), self.mapped.as_seconds());
-        if self.is_commanded {
-            writeln!(
-                f,
-                "The drive took {duration:.1} s. A ground station commanded the robot in \"{}\".\n",
-                self.plan
-            )?;
-            writeln!(f, "{}", self.errors_table())?;
-            self.write_end(f)?;
-            return self.write_extension(f);
+    /// How wrong the robot was on its map and, with GNSS, in its navigation, which then is right where the map isn't.
+    fn write_errors(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let on_the_map = errors_table("error on the map", &self.position_error, &self.heading_error);
+        writeln!(f, "{on_the_map}")?;
+        if !self.has_gnss {
+            return Ok(());
         }
+        let (position, heading) = (&self.navigation_position_error, &self.navigation_heading_error);
+        writeln!(f, "{}", errors_table("error of the navigation", position, heading))
+    }
+
+    /// How long the drive took, and what the robot did before it set out for its goals.
+    fn write_beginning(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let (duration, mapped, plan) = (self.duration.as_seconds(), self.mapped.as_seconds(), &self.plan);
         let did = match (self.knows_rooms, self.had_map) {
+            _ if self.is_commanded => {
+                return writeln!(
+                    f,
+                    "The drive took {duration:.1} s. A ground station commanded the robot in \"{plan}\".\n"
+                );
+            }
+            (true, false) if !self.was_steered => {
+                return writeln!(
+                    f,
+                    "The drive took {duration:.1} s. The robot set out at once in \"{plan}\", without a map.\n"
+                );
+            }
             (true, true) => "found itself in",
             (true, false) => "mapped",
             (false, true) => "didn't find itself in",
@@ -363,13 +362,38 @@ impl Display for DriveSummary {
         };
         writeln!(
             f,
-            "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot {did} \"{}\".\n",
-            self.plan
-        )?;
+            "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot {did} \"{plan}\".\n"
+        )
+    }
+}
+
+fn errors_table(name: &str, position: &Size<Length>, heading: &Size<Angle>) -> String {
+    let row = |name: &str, [rms, largest]: [f64; 2]| [name.to_owned(), format!("{rms:.3}"), format!("{largest:.3}")];
+    let rows = [
+        row(
+            "position (m)",
+            [position.rms, position.largest].map(|error| error.get::<meter>()),
+        ),
+        row(
+            "heading (degrees)",
+            [heading.rms, heading.largest].map(|error| error.get::<angle::degree>()),
+        ),
+    ];
+    table([name, "RMS", "largest"], &rows)
+}
+
+impl Display for DriveSummary {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.write_beginning(f)?;
+        if self.is_commanded {
+            self.write_errors(f)?;
+            self.write_end(f)?;
+            return self.write_extension(f);
+        }
         if !self.goals.is_empty() {
             writeln!(f, "{}", self.goals_table())?;
         }
-        writeln!(f, "{}", self.errors_table())?;
+        self.write_errors(f)?;
         for (number, goal) in (1_usize..).zip(&self.goals) {
             match goal.gave_up {
                 None => {}

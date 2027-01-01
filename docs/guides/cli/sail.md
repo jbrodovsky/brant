@@ -28,7 +28,7 @@ starter file with [`brant setup sail`](setup.md).
    [mission file format](../../concepts/missions.md) as an aircraft, ignoring heights, holding position where an aircraft
    loiters and mooring where an aircraft lands (see [Boats](../../learn/flight/boats.md)).
 
-3. To sail without GNSS and without a place on the Earth, use `frame = "local"` in `[navigation]`, or `--planar`, as
+3. To sail without GNSS, leave out `[sensors.gnss]`: see [Choose any sensors](any-sensors.md). To sail without a place on the Earth, too, use `frame = "local"` in `[navigation]`, or `--planar`, as
    `examples/harbour.toml` does. [Choose the frame](navigation-frame.md) says what the trip needs then.
 
 Override `--seed`, `--output` or `--json` on the command line; see the
@@ -63,7 +63,7 @@ To specify an estimator and keep the input path in a config, use `[source]` with
 `[estimator]`, and `[output]`, as in [flight replay](fly.md#replay-a-flight). Replay writes `replay.mcap` and
 `track.svg` in the output folder.
 
-To record from connected GNSS and IMU devices on Linux, use [`[source] kind = "hardware"`](../vehicle/hardware.md).
+To record a connected IMU on Linux, with or without a GNSS receiver, use [`[source] kind = "hardware"`](../vehicle/hardware.md).
 To locate pictures against a surveyed AprilTag map, add [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config).
 
 To change how the boat turns and keeps its speed, state the gains in `[vehicle.steering]`. What you leave out stays as it is:

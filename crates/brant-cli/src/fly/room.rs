@@ -14,6 +14,7 @@ use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
 use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::navigation::EstimatorSetup;
 use super::sources::Sources;
+use super::start_uncertainty::Shown;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
 use super::world::SimulatorFields;
@@ -124,11 +125,13 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
     LocalFrame::check_faults(&faults_on_the_earth(&source))?;
     let frame = LocalFrame::new(frame, config.mavlink.as_ref())?;
     let sensors = config.sensors_on_board();
-    frame.check_in_the_air(&sensors)?;
+    let shown = Shown::all(frame.shows_start());
     let world = at_rest(&source, &frame, &sensors)?;
     let vehicle = Section::new("[vehicle]");
     let style = style(&frame, &config.vehicle).map_err(gains::refuse)?;
-    let site = LocalSite::new(&frame, world.state(), style).map_err(|error| vehicle.refuse(error))?;
+    let site = LocalSite::new(&frame, &sensors, world.state(), style)
+        .map_err(|error| vehicle.refuse(error))?
+        .told_by(&config.start_uncertainty);
     Ok(Setup {
         site: Site::Local(Box::new(site)),
         world,
@@ -146,7 +149,9 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         wind_speed: world::mean_wind(&source.wind)?.norm(),
         estimator: EstimatorSetup::of(config, None),
         arming: &config.arming,
-        start_sigmas: start_uncertainty::in_a_room(&config.start_uncertainty)?,
+        failsafe: &config.failsafe,
+        shown,
+        start_sigmas: start_uncertainty::in_a_room(&config.start_uncertainty, shown)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,

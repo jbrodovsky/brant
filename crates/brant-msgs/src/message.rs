@@ -386,6 +386,13 @@ pub enum Obstacle {
         /// The number of the fence.
         fence: u8,
     },
+    /// Its heading at the start is too uncertain.
+    HeadingTooUncertain {
+        /// Its standard deviation.
+        sigma_deg: f32,
+        /// The largest that is allowed.
+        limit_deg: f32,
+    },
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.
@@ -478,6 +485,30 @@ pub enum Missing {
         /// The same for its gyroscope.
         gyro: f32,
     },
+    /// The flight before ended without a usable uncertainty of the position or the heading that somebody had stated. They have to
+    /// state it again.
+    RestartUncertainty,
+    /// There are fixes, but none has a velocity. A vehicle that aligns on its way needs one.
+    Velocities,
+    /// There are no solutions of the carrier that a start could rest on.
+    Carrier(SensorProblem),
+    /// The gyroscope is too coarse to show north by the rotation of the Earth.
+    GyroTooCoarse {
+        /// The standard deviation that the heading would have.
+        sigma_deg: f32,
+    },
+    /// The rate of turn isn't that of the Earth, so the vehicle turns slowly, or the gyroscope has a larger bias than stated.
+    NotTheEarthRate {
+        /// How much faster it is along the ground.
+        horizontal_deg_h: f32,
+        /// How much faster it is about down.
+        vertical_deg_h: f32,
+    },
+    /// The vehicle hasn't sped up, braked or turned enough yet to show its heading.
+    HeadingHidden {
+        /// The standard deviation that the heading would have.
+        sigma_deg: f32,
+    },
     /// Something for which this version of the protocol has no word. `strapdown` can add reasons.
     Other,
 }
@@ -531,6 +562,11 @@ pub enum SensorProblem {
     DisagreesOnHeading {
         /// How far.
         angle_deg: f32,
+    },
+    /// The same for the velocities while the vehicle moves.
+    DisagreesOnVelocity {
+        /// How far.
+        speed_m_s: f32,
     },
 }
 

@@ -1,0 +1,56 @@
+# A robot that leaves its shed, crosses a yard to two places and comes back, with GNSS where it has a view of the sky:
+#
+#     brant drive examples/drive-outdoors.toml
+#
+# GNSS is optional. Without `[sensors.gnss]`, the robot goes by its wheels where its lidar sees nothing, and its goals are off by
+# as much as those have drifted.
+
+[source]
+kind = "simulator"
+seed = 1
+rooms = "examples/shed.toml"
+surroundings = "examples/yard.toml"
+# There is a roof over the robot at first.
+gnss_outage = { begin_s = 0, duration_s = 12 }
+
+[navigation]
+frame = "geodetic"          # GNSS says where on the Earth the robot is,
+
+[navigation.origin]         # so the drive needs to know where its plan is.
+latitude_deg = 39.98
+longitude_deg = -75.16
+height_m = 12.0
+
+[vehicle]
+kind = "differential-drive"
+
+[[sensors.odometry]]
+kind = "wheels"
+
+[sensors.imu]
+
+[sensors.gnss]
+
+[sensors.lidar]
+model = "small"
+
+[route]
+unseen_ground = "open"      # A lidar sees nothing on open ground, so the map never says that it is free.
+
+[mapping]
+cell_m = 0.1
+
+[[goal]]
+north_m = 40.0
+east_m = 15.0
+
+[[goal]]
+north_m = 12.0
+east_m = 32.0
+
+[[goal]]
+north_m = 8.5
+east_m = 2.5
+
+[output]
+folder = "target/drive-outdoors"

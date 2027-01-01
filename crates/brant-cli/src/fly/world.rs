@@ -24,8 +24,8 @@ use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
 use crate::config::{
-    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, MavlinkConfig, OutageConfig, SensorsConfig,
-    StartConfig, WindConfig,
+    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, OutageConfig, SensorsConfig, StartConfig,
+    WindConfig,
 };
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -231,7 +231,7 @@ pub(super) fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> 
 
 /// When a sensor gives nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Outage {
+pub(crate) struct Outage {
     pub(super) begin: Micros,
     pub(super) end: Micros,
 }
@@ -258,7 +258,7 @@ impl Outage {
 
 /// The outages of a flight, and a receiver that goes wrong.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Outages {
+pub(crate) struct Outages {
     pub(super) gnss: Option<Outage>,
     pub(super) mag: Option<Outage>,
     /// Of what shows the position and the heading in a local frame.
@@ -271,7 +271,7 @@ pub(super) struct Outages {
 
 impl Outages {
     /// Those of a config, which has them as `gnss_outage` and `mag_outage`.
-    pub(super) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
+    pub(crate) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
         let section = Section::new("[source]");
         let outage =
             |key, config: Option<OutageConfig>| config.map(|config| Outage::new(&section, key, config)).transpose();
@@ -311,7 +311,8 @@ impl Outages {
         (!self.withhold(&event)).then_some(event)
     }
 
-    fn withhold(&self, event: &SensorEvent) -> bool {
+    /// Whether the sensor of an `event` had an outage when it measured.
+    pub(crate) fn withhold(&self, event: &SensorEvent) -> bool {
         let outage = match event.sample {
             SensorSample::Gnss(_) => self.gnss,
             sample if is_from_a_further_receiver(&sample) => self.gnss,
@@ -358,21 +359,7 @@ fn broken_surroundings(error: &WorldError) -> FlightError {
     Section::new("[source]").refuse(format!("surroundings: {error}"))
 }
 
-/// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without
-/// which it would never get ready.
-pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
-    config: &FlightConfig,
-    source: &SimulatorFields<'_>,
-    start: &Start,
-    sources: Sources,
-) -> Result<Simulator<V::Airframe, 4>, FlightError> {
-    let on_board = config.sensors_on_board();
-    let positions_from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
-    sensors::check_for_mission(&on_board, positions_from_outside)?;
-    standing::<V>(&on_board, source, start, sources)
-}
-
-/// The same with the sensors that are `on_board`, whether it would ever get ready with them or not.
+/// The vehicle at rest at `start` before its mission, with everything around it and the sensors that are `on_board`.
 pub(super) fn standing<V: SimulatedVehicle>(
     on_board: &SensorsConfig,
     source: &SimulatorFields<'_>,

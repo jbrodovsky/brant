@@ -17,7 +17,7 @@
 //!      |                                             ^     |          ^
 //!      +--> motion --> Mapper or Localizer --> fix --+     +--> Guide +
 //! lidar ---------------^                             |          speeds
-//! tags, ... -----------------------------------------+
+//! GNSS, tags, ... -----------------------------------+
 //! ```
 //!
 //! - The **navigation** is a [`PlanarNavigator`] that takes in everything: how the robot moves, and about once a second where the lidar
@@ -55,6 +55,18 @@
 //! error removes them, and leaves those of an older drive as they were.
 //!
 //! The same settings give the same files, bit for bit, on the same machine.
+//!
+//! # Outdoors, and GNSS
+//!
+//! The robot needs no GNSS anywhere. On open ground, where its lidar sees nothing, it then goes by what shows how it moves, and is
+//! as far off as that has drifted.
+//!
+//! It can have a [receiver](MotionSensors::gnss) if the drive has an [origin](DriveConfig::origin), because GNSS says where on the Earth
+//! something is. Its navigation takes in the fixes all the time. As soon as the map may have drifted by more than 25 cm, where
+//! no wall held it, the navigation goes by GNSS and no longer by the map, until the two agree again.
+//!
+//! A robot that leaves a building needs [`UnseenGround::Open`], or its guide refuses
+//! goals that aren't on the map.
 
 mod dock;
 mod drive_record;
@@ -94,11 +106,12 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{
-    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, LocalizationConfig, ManoeuvresConfig, MapConfig,
-    MappingConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
+    ArmingConfig, DriveFile, DriveRouteConfig, DriveSource, FailsafeConfig, LaneConfig, LocalizationConfig,
+    ManoeuvresConfig, MapConfig, MappingConfig, MavlinkConfig, OutageConfig, Output, SignalsConfig, UnseenGround,
+    ZoneConfig,
 };
-use crate::extension::{Extension, RunStart, Table};
-use crate::fly::Sources;
+use crate::extension::{Extension, RunKind, RunStart, Table};
+use crate::fly::{Outages, Sources};
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, PlannedWay, ScannedPoints, SceneRecord};
 use crate::score::{Offsets, ScoreTotal};
@@ -179,8 +192,14 @@ pub struct DriveConfig {
     pub localization: LocalizationConfig,
     /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
     pub manoeuvres: ManoeuvresConfig,
+    /// How well the robot has to know where it is before it sets out.
+    pub arming: ArmingConfig,
+    /// How uncertain its navigation can get on the way before it stops.
+    pub failsafe: FailsafeConfig,
     /// What shows the robot how it moves.
     pub motion: MotionSensors,
+    /// A time in which its GNSS receiver has no fixes, if it has one.
+    pub gnss_outage: Option<OutageConfig>,
     /// What lidar the robot has.
     pub lidar: LidarConfig,
     /// What sets the errors of the sensors.
@@ -277,6 +296,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
             seed,
             rooms,
             surroundings,
+            gnss_outage,
         } = &file.source
         else {
             return Err(DriveError::NotSimulated);
@@ -308,7 +328,10 @@ impl TryFrom<&DriveFile> for DriveConfig {
             mapping: file.mapping.unwrap_or_default(),
             localization: file.localization.unwrap_or_default(),
             manoeuvres: file.manoeuvres.unwrap_or_default(),
+            arming: file.arming,
+            failsafe: file.failsafe,
             motion: sensors::motion(&sensors)?,
+            gnss_outage: *gnss_outage,
             lidar: sensors::lidar(&sensors)?,
             seed: *seed,
             signals: file.signals,
@@ -345,6 +368,11 @@ fn lane(config: &LaneConfig) -> Result<Lane, NavError> {
 fn layers(config: &DriveConfig) -> Vec<Arc<dyn Layer>> {
     let zones = config.zones.iter();
     zones.map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>).collect()
+}
+
+/// When the receiver of `config` says nothing.
+fn outages(config: &DriveConfig) -> Result<Outages, DriveError> {
+    Outages::new(config.gnss_outage, None).map_err(sensors::refused)
 }
 
 /// The last check before the wheels, for the robot with this lidar in its middle.
@@ -440,6 +468,8 @@ struct Drive<'a> {
     history: PoseHistory,
     finder: Finder,
     fixes: Fixes,
+    /// When its GNSS receiver says nothing.
+    outages: Outages,
     pilot: Pilot,
     /// Stops it before a wall, whatever its pilot wants.
     guard: CollisionGuard,
@@ -480,9 +510,10 @@ impl<'a> Drive<'a> {
         let (sensors, lidar) = sources.limit_robot(config.motion, config.lidar);
         let mut robot = LidarRobot::on_plane(plan.clone(), plane, lidar, &sensors, seed)?;
         robot.put_among(&config.surroundings);
+        let (wheels, limits) = (robot.wheels(), pilot::limits_of(config)?);
         let pilot = match &config.mavlink {
-            Some(mavlink) => Pilot::wait_for(mavlink, manoeuvres, robot.wheels(), &config.motion, plane, &start)?,
-            None => Pilot::arm(manoeuvres, robot.wheels(), &config.motion, plane, &start)?,
+            Some(mavlink) => Pilot::wait_for(mavlink, manoeuvres, wheels, &config.motion, plane, &start, limits)?,
+            None => Pilot::arm(manoeuvres, wheels, &config.motion, plane, &start, limits)?,
         };
         let recorder = Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?;
         let mut drive = Self {
@@ -496,7 +527,8 @@ impl<'a> Drive<'a> {
             participation: Participation::default(),
             history: PoseHistory::new(HISTORY),
             finder,
-            fixes: Fixes::new(plane),
+            fixes: Fixes::new(plane, config.motion.gnss.as_ref()),
+            outages: outages(config)?,
             guard: guard(&config.lidar)?,
             is_guarded: false,
             guarded: GuardSummary::default(),
@@ -587,6 +619,7 @@ impl<'a> Drive<'a> {
     fn go_on(&mut self) -> Result<Option<View>, DriveError> {
         let speeds = self.last_check();
         let mut seen = self.robot.go(speeds.speed, speeds.turn_rate)?;
+        seen.retain(|seen| !matches!(seen, Seen::Sensor(event) if self.outages.withhold(event)));
         for seen in &mut seen {
             if let Seen::Sensor(event) = seen {
                 self.sources.restate(&mut event.sample);
@@ -598,6 +631,7 @@ impl<'a> Drive<'a> {
             match seen {
                 Seen::Sensor(event) => {
                     self.take_in(&event)?;
+                    self.fixes.notice(&event);
                     events.push(event);
                 }
                 Seen::Scan(scan) => points = Some(self.look(&scan, &mut events)?),
@@ -696,6 +730,14 @@ impl<'a> Drive<'a> {
             self.errors.add(&located.pose, &self.robot.pose_at(ended_at));
         }
         let corrections = self.finder.corrections();
+        // The navigation believes the map before GNSS, so it gets nothing from a map that has drifted.
+        let drift = self.finder.drift();
+        let here = self.pose_at(points.taken_at());
+        let known_to = self.pilot.known_to();
+        let located = located.filter(|located| {
+            self.fixes
+                .trusts(points.taken_at(), &located.pose, drift, &here, known_to)
+        });
         let fix = located.and_then(|located| self.fixes.next(points.taken_at(), &located, corrections));
         for sample in fix.into_iter().flatten() {
             let event = SensorEvent {
@@ -727,10 +769,11 @@ impl<'a> Drive<'a> {
         Ok(())
     }
 
-    /// Notes how far off the navigation is after these `reports`.
+    /// Notes how far off the navigation is after these `reports`, and which fixes of GNSS it used.
     fn score(&mut self, reports: &[MeasurementReport]) {
         for report in reports {
             self.score.add_report(report);
+            self.fixes.notice_use(report);
         }
         let solution = self.pilot.solution();
         let truth = self.robot.true_state_at(solution.time);
@@ -980,7 +1023,9 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// # Examples
 ///
 /// ```no_run
-/// use brant_cli::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, Output};
+/// use brant_cli::config::{
+///     ArmingConfig, DriveRouteConfig, FailsafeConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, Output,
+/// };
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
 /// use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 /// use strapdown::nalgebra::Vector2;
@@ -1001,7 +1046,10 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     mapping: MappingConfig::default(),
 ///     localization: LocalizationConfig::default(),
 ///     manoeuvres: ManoeuvresConfig::default(),
+///     arming: ArmingConfig::default(),
+///     failsafe: FailsafeConfig::default(),
 ///     motion: MotionSensors::wheels(),
+///     gnss_outage: None,
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
 ///     output: Output::new("target/drive".into()),
@@ -1023,6 +1071,7 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
 pub fn run_extended(config: &DriveConfig, extension: &dyn Extension, table: Table) -> Result<DriveSummary, DriveError> {
     check(config)?;
     let start = RunStart {
+        kind: RunKind::Drive,
         seed: config.seed,
         plane: config.plane(),
     };
@@ -1156,6 +1205,8 @@ impl Drive<'_> {
             knows_rooms: way.knows_rooms,
             is_commanded: config.mavlink.is_some(),
             had_map: config.start != DriveStart::EmptyMap,
+            was_steered: !config.plan.way().is_empty(),
+            has_gnss: config.motion.gnss.is_some(),
             goals: way.goals,
             floor: way.floor,
             has_dock: config.dock.is_some(),
@@ -1177,9 +1228,12 @@ impl Drive<'_> {
 
 /// What can be said to be wrong before anything drives.
 pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
+    sensors::check_gnss(&config.motion, config.origin.is_some())?;
+    outages(config)?;
     tuning::mapper(&config.mapping)?;
     tuning::localizer(&config.localization)?;
     tuning::manoeuvres(&config.manoeuvres)?;
+    pilot::limits_of(config)?;
     if let Some(mavlink) = &config.mavlink {
         if !config.goals.is_empty() {
             return Err(DriveError::GoalsAndGroundStation);
@@ -1201,7 +1255,8 @@ pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
         }
         return pilot::check_ground_station(mavlink, &config.plane());
     }
-    if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
+    let has_to_map = config.start == DriveStart::EmptyMap && config.route.unseen_ground == UnseenGround::Closed;
+    if has_to_map && config.plan.way().is_empty() {
         return Err(DriveError::NoWay);
     }
     if config.goals.is_empty() && config.cover.is_none() && config.dock.is_none() {
@@ -1224,7 +1279,10 @@ mod tests {
         Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, Rule, SpeedTurn, Stopped, Zone, longest_mapping,
         run, run_with,
     };
-    use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, Output};
+    use crate::config::{
+        ArmingConfig, DriveRouteConfig, FailsafeConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig,
+        MavlinkConfig, Output,
+    };
     use crate::fly::Sources;
     use crate::person::{Person, stay};
     use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
@@ -1256,7 +1314,10 @@ mod tests {
             mapping: MappingConfig::default(),
             localization: LocalizationConfig::default(),
             manoeuvres: ManoeuvresConfig::default(),
+            arming: ArmingConfig::default(),
+            failsafe: FailsafeConfig::default(),
             motion: MotionSensors::wheels(),
+            gnss_outage: None,
             lidar: LidarConfig::small(),
             seed: 1,
             signals: None,

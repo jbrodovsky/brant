@@ -350,7 +350,7 @@ pub(crate) fn config() -> CommanderConfig<Word> {
 }
 
 /// What [`alignment`] is told of the sensors.
-fn ins_config() -> InsConfig {
+pub(crate) fn ins_config() -> InsConfig {
     InsConfig::new(InsNoise {
         accel: AccelNoise::per_root_hertz::<acceleration::meter_per_second_squared>(0.01),
         gyro: GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>(1e-3),
@@ -366,22 +366,25 @@ fn ins_config() -> InsConfig {
 /// Where the nose of the vehicle points, in degrees.
 pub(crate) const HEADING: f64 = 30.0;
 
-/// For a vehicle whose heading is known, with nothing but an IMU and GNSS.
-pub(crate) fn alignment() -> Alignment {
-    let ins = ins_config();
-    let biases = BiasSigmas {
+pub(crate) fn biases() -> BiasSigmas {
+    BiasSigmas {
         accel: Acceleration::new::<acceleration::meter_per_second_squared>(0.03),
         gyro: AngularVelocity::new::<angular_velocity::radian_per_second>(1e-3),
         baro: meters(100.0),
         mag: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(1.0),
-    };
+    }
+}
+
+/// For a vehicle whose heading is known, with nothing but an IMU and GNSS.
+pub(crate) fn alignment() -> Alignment {
+    let ins = ins_config();
     let config = AlignmentConfig {
         heading_from: HeadingOrigin::Stated(StatedHeading {
             heading: Angle::new::<angle::degree>(HEADING),
             sigma: Angle::new::<angle::degree>(5.0),
         }),
         needs_barometer: false,
-        ..AlignmentConfig::new(&ins.noise, biases)
+        ..AlignmentConfig::new(&ins.noise, biases())
     };
     Alignment::new(ins, config).unwrap()
 }

@@ -129,6 +129,7 @@ fn drive_through(folder: &Path) -> Result<DriveSummary, DriveError> {
         seed: 1,
         rooms: Some(folder.join("rooms.toml")),
         surroundings: Some(folder.join("around.toml")),
+        gnss_outage: None,
     };
     file.goal = vec![brant_cli::config::PlaceConfig {
         north_m: 1.0,

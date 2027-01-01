@@ -9,9 +9,10 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
-    LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read,
-    ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
+    ArmingConfig, ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FailsafeConfig, FrameKind,
+    HasEstimator, ImuChipConfig, KnownStartConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig,
+    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, parts,
+    read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -34,7 +35,7 @@ use crate::extension::{Extended, Extension};
 /// };
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
-/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None };
+/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None, gnss_outage: None };
 /// config.sensors = Some(SensorsConfig {
 ///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
 ///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
@@ -118,6 +119,12 @@ pub struct DriveFile {
     /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub manoeuvres: Option<ManoeuvresConfig>,
+    /// How well the robot has to know where it is before it sets out.
+    /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
+    pub arming: ArmingConfig,
+    /// How uncertain its navigation can get on the way before it stops.
+    /// Unit: none (dimensionless or a table). Default: `FailsafeConfig::default()`.
+    pub failsafe: FailsafeConfig,
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -145,6 +152,7 @@ impl DriveFile {
                 seed: 1,
                 rooms: None,
                 surroundings: None,
+                gnss_outage: None,
             },
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
@@ -170,6 +178,8 @@ impl DriveFile {
             mapping: None,
             localization: None,
             manoeuvres: None,
+            arming: ArmingConfig::USUAL,
+            failsafe: FailsafeConfig::USUAL,
             signals: None,
             output: Output::new(folder),
         }
@@ -203,6 +213,8 @@ impl DriveFile {
             mapping: None,
             localization: None,
             manoeuvres: None,
+            arming: ArmingConfig::USUAL,
+            failsafe: FailsafeConfig::USUAL,
             signals: None,
             output: Output::new(folder),
         }
@@ -319,6 +331,12 @@ pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     manoeuvres: Option<ManoeuvresConfig>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    arming: ArmingConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    failsafe: FailsafeConfig,
+    #[serde(default)]
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -401,6 +419,8 @@ impl DriveSections {
             mapping: self.mapping,
             localization: self.localization,
             manoeuvres: self.manoeuvres,
+            arming: self.arming,
+            failsafe: self.failsafe,
             signals: self.signals,
             output: self.output,
         })
@@ -453,6 +473,10 @@ pub enum DriveSource {
         #[serde(default)]
         /// Unit: path. Default: omitted; see the description for its effect.
         surroundings: Option<PathBuf>,
+        /// A time without fixes of the GNSS receiver, such as in a building. Without `[sensors.gnss]` there are none at any time.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss_outage: Option<OutageConfig>,
     },
     /// A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.
     Recording {
@@ -462,17 +486,18 @@ pub enum DriveSource {
     },
     /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
     Hardware {
-        /// The GNSS receiver.
-        /// Unit: none (dimensionless or a table). Default: required.
-        gnss: ReceiverConfig,
+        /// The GNSS receiver, if there is one. Without it, motion capture shows the position, or `start` says where the robot stands.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss: Option<ReceiverConfig>,
         /// The IMU.
         /// Unit: none (dimensionless or a table). Default: required.
         imu: ImuChipConfig,
-        /// Which way the robot points at the start. `None` if nobody knows: the estimator then finds it once the robot
-        /// moves.
+        /// Where the robot stands at the start and which way it points, as far as somebody knows. A heading that nobody states is
+        /// taken from motion capture without a receiver, or else found once the robot moves.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-        start: Option<StartHeadingConfig>,
+        start: Option<KnownStartConfig>,
         /// Optional OptiTrack motion capture in a surveyed hall.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.

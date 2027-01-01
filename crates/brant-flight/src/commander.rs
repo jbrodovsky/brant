@@ -31,8 +31,27 @@
 //! There is no estimator yet: one that stands for long grows sure of what nothing has measured. With every step,
 //! [`Disarmed::ready`] says all that still keeps the vehicle from being armed.
 //!
+//! **A vehicle that doesn't stand** needs an alignment that can do without rest: a [`SelfAlignment`](strapdown::SelfAlignment) finds
+//! the start from GNSS and the IMU once the vehicle has sped up or turned, and needs no magnetometer for that. Somebody has to move
+//! the vehicle, since a disarmed one doesn't move itself. Call [`Commander::check_every`] with a second then.
+//!
 //! The position comes from GNSS or from [outside](crate::outside), whichever is the best source in the
 //! [ranking](crate::ranking). A vehicle without GNSS needs one that also knows the height.
+//!
+//! # Without GNSS on the Earth
+//!
+//! No sensor is needed besides an IMU, only a state that is certain enough. A vehicle that nothing shows its place can be
+//! [told](strapdown::PositionOrigin::Stated) it, and also its [heading](strapdown::HeadingOrigin::Stated). Then
+//! [`Disarmed::starts_from`] is `None`, and no measurement of the position can be missing. What counts is how uncertain the
+//! navigation is, against the [`health_limits`](CommanderConfig::health_limits) before the take-off and the
+//! [`lost_limits`](CommanderConfig::lost_limits) in flight.
+//!
+//! - **If a source is heard before the vehicle is armed, that one shows the start.** From then on the vehicle waits for it if it is
+//!   silent.
+//! - **A heading that is too uncertain keeps it on the ground** ([`Obstacle::HeadingTooUncertain`]), unless the `health_limits` allow it.
+//!   If they do, a vehicle whose heading is unknown sets out all the same, **in any direction**. With GNSS it usually finds its heading
+//!   once it moves, but it can be tens of metres off its way until then.
+//! - After a flight, the next one starts where that one ended, as uncertain as the estimator was.
 //!
 //! # In a local frame
 //!
@@ -62,11 +81,13 @@
 //! - A vehicle that started from a source is doubted whenever the source is silent for too long. If a robot starts at a tag
 //!   and sees the next one much later, make both times as long as its wheels are good enough.
 //!
-//! **A multirotor always needs something that sees it,** as every vehicle that [can lose height](Manoeuvres::can_lose_height).
+//! **A multirotor should have something that sees it,** as every vehicle that [can lose height](Manoeuvres::can_lose_height).
 //! A [`LocalNavigator`](strapdown::LocalNavigator) goes by its IMU, which loses the position within seconds:
 //!
 //! - It doesn't take off before a source has shown its position and something has shown its height, also from an assigned
-//!   pose. After [`LASTING_DOUBT`](crate::LASTING_DOUBT) without that, it gives up.
+//!   pose. After [`LASTING_DOUBT`](crate::LASTING_DOUBT) without that, it gives up. If it has no such source, allow that with
+//!   [`Commander::go_without_sources`]. Then only the limits on the uncertainty count, and with an IMU alone it comes down
+//!   after a few seconds.
 //! - A position [without a height](strapdown::PositionFix::has_height), as from a lidar that scans level, needs a range finder
 //!   or a barometer beside it. Motion capture and tags show the height themselves.
 //! - **Heights count from the start, and a barometer only shows how they change.** Its first reading after the vehicle was armed
@@ -140,12 +161,12 @@ use strapdown::{
 };
 
 use crate::fences::FencesFromStart;
-use crate::flight::{End, Flight, Parts};
+use crate::flight::{End, Flight, Origin, Parts};
 use crate::loops::each_loop_of;
 use crate::mode::{Activity, Decision, answer, check_steerable};
 use crate::outside::as_believed;
 use crate::route::Route;
-use crate::start_source::StartSources;
+use crate::start_source::{StartSources, source_of};
 use crate::{
     Armed, ControlFault, ControlLoop, CourseLaw, Doubts, Failure, Fences, FromPath, LostLimits, Manoeuvres, Mission,
     MotionLaw, NavigationFrame, NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request,
@@ -154,6 +175,8 @@ use crate::{
 
 /// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
 const BESIDE: f64 = 1.0;
+/// The share of the heading's limit that a vehicle has to come below if it [waits for that](Commander::wait_for_heading).
+const WAITED_FOR: f64 = 0.9;
 
 /// The settings of a [`Commander`]. `A` is what the vehicle's actuators are set to.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -204,8 +227,8 @@ pub struct Disarmed {
     /// Whether it can be armed now, or all that keeps it from that.
     pub ready: Result<(), NotReady>,
     /// The source of positions that it would start from now. If none is heard, that is the first one of the
-    /// [ranking](crate::ranking). `None` if it starts at a pose that somebody has
-    /// [assigned](crate::LocalAlignmentConfig::position_from), which is only possible in a local frame.
+    /// [ranking](crate::ranking). `None` if it starts at a place that somebody has
+    /// [stated](strapdown::PositionOrigin::Stated), or in a local frame [assigned](crate::LocalAlignmentConfig::position_from).
     pub starts_from: Option<PositionSource>,
     /// The first event of this step that the alignment refused. After an IMU sample that it refuses, it starts over.
     pub event: Option<NavError>,
@@ -255,8 +278,8 @@ struct FenceCheck {
 /// Commands a vehicle through whole flights, from disarmed to disarmed. The [module](self) says how.
 ///
 /// `E`, `L`, `A` and `V` are the parts of an [`Autopilot`](crate::Autopilot), and `F` makes the estimator for each
-/// flight. `G` finds the start: an [`Alignment`], a [`RedundantAlignment`](strapdown::RedundantAlignment) for several IMUs, or a
-/// [`LocalAlignment`](crate::LocalAlignment).
+/// flight. `G` finds the start: an [`Alignment`], a [`RedundantAlignment`](strapdown::RedundantAlignment) for several IMUs, a
+/// [`SelfAlignment`](strapdown::SelfAlignment) for a vehicle that may move, or a [`LocalAlignment`](crate::LocalAlignment).
 pub struct Commander<E, L, A, V: Manoeuvres, F, G = Alignment> {
     alignment: G,
     make_estimator: F,
@@ -273,6 +296,14 @@ pub struct Commander<E, L, A, V: Manoeuvres, F, G = Alignment> {
     start_sources: StartSources,
     /// `None` while the vehicle is disarmed.
     flight: Option<Flight<E, L, A, V>>,
+    /// See [`wait_for_heading`](Commander::wait_for_heading).
+    waits_for_heading: bool,
+    /// See [`check_every`](Commander::check_every).
+    check_interval: Micros,
+    /// When the vehicle was last checked for whether it can be armed, and what came out.
+    last_check: Option<(Micros, Result<(), NotReady>)>,
+    /// See [`go_without_sources`](Commander::go_without_sources).
+    goes_without_sources: bool,
     gave_up: Option<Doubts>,
     failed: Option<Failure>,
     /// The time of the last step.
@@ -342,6 +373,10 @@ where
             fence_check: None,
             ranking: SourceRanking::default().in_frame(config.frame),
             start_sources: StartSources::default(),
+            waits_for_heading: false,
+            check_interval: Micros(0),
+            last_check: None,
+            goes_without_sources: false,
             flight: None,
             gave_up: None,
             failed: None,
@@ -362,6 +397,7 @@ where
         }
         self.mission = Some(mission);
         self.fence_check = None;
+        self.last_check = None;
         Ok(())
     }
 
@@ -380,6 +416,7 @@ where
         }
         self.fences = fences;
         self.fence_check = None;
+        self.last_check = None;
         Ok(())
     }
 
@@ -425,6 +462,43 @@ where
         if let Some(flight) = &mut self.flight {
             flight.rank_sources(self.ranking);
         }
+    }
+
+    /// Lets a vehicle that can lose height fly in a [local frame](NavigationFrame::Local) though no source has shown its position
+    /// and its height since it was armed. For one without such a source, that is the only way to take off.
+    ///
+    /// Without this call, it waits for one: if a camera is meant to show where the vehicle is, but doesn't, it shouldn't take off.
+    /// It counts from the next arming on.
+    ///
+    /// **Then only the uncertainty that the navigation states keeps the vehicle on the ground, and brings it down.** With an IMU alone,
+    /// it is lost within seconds. A vehicle that is on the Earth, or that can't lose height, never needs this.
+    pub const fn go_without_sources(&mut self, allowed: bool) {
+        self.goes_without_sources = allowed;
+    }
+
+    /// Arms the vehicle only once its heading is as certain as the [`health_limits`](CommanderConfig::health_limits) want it for the
+    /// take-off, and a tenth more so, since it gets a bit worse again until then.
+    ///
+    /// Without this call, 30 degrees are enough to arm it, because measurements usually bring less than that down while it waits for
+    /// its take-off. Use this if they can't, and if standing helps instead: with a heading [from the rotation of the
+    /// Earth](strapdown::HeadingOrigin::EarthRate), which gets better with the time at rest. Once armed, the vehicle would only wait and
+    /// then give up.
+    pub const fn wait_for_heading(&mut self, waits: bool) {
+        self.waits_for_heading = waits;
+        self.last_check = None;
+    }
+
+    /// Checks only so often whether the vehicle can be armed, instead of with every step. In between, [`Disarmed::ready`] repeats what
+    /// the last check found.
+    ///
+    /// An alignment that looks at the way of the vehicle, such as a [`SelfAlignment`](strapdown::SelfAlignment), does all its
+    /// work when it is asked for a start. That is too much for each sample of an IMU, and once a second is enough.
+    ///
+    /// **This changes nothing of the arming itself.** [`Request::Arm`] always checks anew, so the flight begins with the newest
+    /// state, and a vehicle that isn't ready any more refuses.
+    pub const fn check_every(&mut self, interval: Micros) {
+        self.check_interval = interval;
+        self.last_check = None;
     }
 
     /// Asks the vehicle to do something. What follows from that begins with the next step.
@@ -586,7 +660,11 @@ where
         let (start, route) = self.check_ready().map_err(Refusal::NotReady)?;
         let estimator = (self.make_estimator)(&start).map_err(|error| Refusal::Fault(error.into()))?;
         let (parts, source) = (self.parts.clone(), self.starts_from());
-        let flight = Flight::new(estimator, parts, &self.config, start.as_ref(), source, &route);
+        let origin = Origin {
+            source,
+            goes_without: self.goes_without_sources,
+        };
+        let flight = Flight::new(estimator, parts, &self.config, start.as_ref(), origin, &route);
         let mut flight = flight.map_err(Refusal::Fault)?;
         flight.rank_sources(self.ranking);
         self.flight = Some(flight);
@@ -599,6 +677,7 @@ where
     /// all that is known of it is where the navigation has the vehicle now.
     fn disarm(&mut self) {
         self.start_sources = StartSources::default();
+        self.last_check = None;
         match self.flight.take() {
             Some(flight) => self.alignment.start_over_after(&flight.estimator().solution()),
             None => self.alignment.start_over(),
@@ -611,13 +690,25 @@ where
         let handled = events.iter().map(|event| self.align_with(event));
         let event = handled.fold(None, |first, handled| first.or_else(|| handled.err()));
         Disarmed {
-            ready: self.check_ready().map(drop),
+            ready: self.ready(),
             starts_from: self.starts_from(),
             event,
             noisy_imu: self.alignment.excess_noise().map(NoisyImu::from),
             gave_up: self.gave_up,
             failed: self.failed,
         }
+    }
+
+    /// Whether the vehicle can be armed, by the newest check or by a new one if it is time for that.
+    fn ready(&mut self) -> Result<(), NotReady> {
+        let now = self.now;
+        let is_new = |checked_at: Micros| now.since(checked_at).is_some_and(|age| age < self.check_interval);
+        if let Some((_, ready)) = self.last_check.filter(|(checked_at, _)| is_new(*checked_at)) {
+            return ready;
+        }
+        let ready = self.check_ready().map(drop);
+        self.last_check = Some((now, ready));
+        ready
     }
 
     /// Gives the alignment one event, unless the ranking leaves its source out.
@@ -648,8 +739,17 @@ where
         Ok(())
     }
 
-    /// Has the alignment take the position from the best source, and says whether that is another one than before.
+    /// Has the alignment take the position from the best source, and says whether that is another one than before. A place that was
+    /// stated counts until a source is heard.
     fn choose_start_source(&mut self) -> bool {
+        let is_stated = source_of(self.alignment.position_from()).is_none();
+        if is_stated
+            && !self
+                .start_sources
+                .hears_any(self.now, &self.ranking, &self.config.outside)
+        {
+            return false;
+        }
         let Some(best) = self.start_sources.best(self.now, &self.ranking, &self.config.outside) else {
             return false;
         };
@@ -661,15 +761,23 @@ where
 
     /// The source of the position that the alignment starts from. In a local frame, it names GNSS if there is none.
     fn starts_from(&self) -> Option<PositionSource> {
-        let source = PositionSource::from(self.alignment.position_from());
+        let source = source_of(self.alignment.position_from())?;
         (source != PositionSource::Gnss || self.config.frame.has_gnss()).then_some(source)
     }
 
     fn check_ready(&mut self) -> Result<(G::Start, Route), NotReady> {
         let CommanderConfig {
-            frame, return_height, ..
+            frame,
+            return_height,
+            health_limits,
+            ..
         } = self.config;
         let aligned = self.alignment.start(self.now);
+        let most_heading = if self.waits_for_heading {
+            health_limits.heading * WAITED_FOR
+        } else {
+            arming::most_start_heading(&health_limits)
+        };
         let obstructing_fence = if self.fences.fit(frame) {
             if let Ok(start) = &aligned {
                 self.check_fences(&start.as_ref().position);
@@ -679,7 +787,15 @@ where
             Some(Obstacle::FencesInOtherFrame)
         };
         let (mission, vehicle) = (self.mission.as_ref(), &self.parts.vehicle);
-        arming::check(aligned, frame, mission, obstructing_fence, return_height, vehicle)
+        arming::check(
+            aligned,
+            frame,
+            most_heading,
+            mission,
+            obstructing_fence,
+            return_height,
+            vehicle,
+        )
     }
 
     /// Looks where the fences are from `start`, and whether the mission crosses one. This takes long for many fences, so a

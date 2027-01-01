@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use brant_cli::config::{
-    ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
+    ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig, FlightConfig, FlightSource,
     FlightVehicleConfig, GuidanceConfig, ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig,
     Scheme, SensorsConfig, StartConfig, VehicleKind, WindConfig,
 };
@@ -435,6 +435,7 @@ fn in_code(output: &Path) -> FlightConfig {
         }),
         mavlink: None,
         arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
         signals: None,
@@ -518,8 +519,8 @@ fn an_estimator_that_states_a_lasting_error_takes_off_if_the_config_allows_for_i
         assert!(message.contains(part), "no {part} in: {message}");
     }
     config.arming = ArmingConfig {
-        position_m: 6.0,
-        height_m: 7.0,
+        position_m: Some(6.0),
+        height_m: Some(7.0),
         ..ArmingConfig::default()
     };
     let summary = fly::run(&config).unwrap();
@@ -541,7 +542,7 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     );
     let nowhere = |config: &mut FlightConfig| config.mission.as_mut().unwrap().file = PathBuf::from("no.toml");
     refused(nowhere, &["no.toml"]);
-    refused(|config| config.arming.height_m = 0.0, &["[arming]", "height_m"]);
+    refused(|config| config.arming.height_m = Some(0.0), &["[arming]", "height_m"]);
     refused(
         |config| config.arming.most_imu_noise = Some(0.5),
         &["[arming]", "most_imu_noise"],
@@ -552,7 +553,7 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     );
     let legs = |config: &mut FlightConfig| {
         config.mission = None;
-        config.arming.height_m = 7.0;
+        config.arming.height_m = Some(7.0);
     };
     refused(legs, &["[arming]", "legs"]);
     refused(
@@ -698,37 +699,6 @@ fn an_imu_that_is_as_good_as_stated_takes_off_however_strict_the_limit_is() {
         let summary = fly::run(&config).unwrap();
         assert_eq!(summary.noisy_imu, None);
         assert!(summary.mission.unwrap().touchdown.is_some());
-    }
-}
-
-/// It would wait for its heading or its position for good, so it is refused before anything flies.
-#[test]
-fn a_mission_without_a_magnetometer_or_gnss_is_refused_before_the_start() {
-    for kind in [VehicleKind::Multirotor, VehicleKind::FixedWing] {
-        let config = demo(kind, &folder("lacks-a-sensor"));
-        let on_board = config.sensors_on_board();
-        for (key, sensors) in [
-            (
-                "mag",
-                SensorsConfig {
-                    mag: None,
-                    ..on_board.clone()
-                },
-            ),
-            ("gnss", SensorsConfig { gnss: None, ..on_board }),
-        ] {
-            let mut config = config.clone();
-            config.sensors = Some(sensors);
-            config.estimator.mag = false;
-            for refused in [fly::check(&config).unwrap_err(), fly::run(&config).unwrap_err()] {
-                let FlightError::Setting { section, problem } = refused else {
-                    panic!("{refused}");
-                };
-                assert_eq!(section, "[sensors]");
-                assert!(problem.starts_with(&format!("{key}: ")), "{problem}");
-            }
-            assert!(!config.output.folder.join("flight.mcap").exists());
-        }
     }
 }
 

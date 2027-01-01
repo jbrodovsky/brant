@@ -4,6 +4,7 @@
 
 use brant_flight as autopilot;
 use brant_flight::NavigationFrame;
+use strapdown::units::degree_per_hour;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
@@ -30,6 +31,10 @@ fn degrees(angle: Angle) -> f32 {
 
 fn degrees_per_second(rate: AngularVelocity) -> f32 {
     single(rate.get::<angular_velocity::degree_per_second>())
+}
+
+fn degrees_per_hour(rate: AngularVelocity) -> f32 {
+    single(rate.get::<degree_per_hour>())
 }
 
 fn meters(length: Length) -> f32 {
@@ -409,6 +414,10 @@ impl From<autopilot::Obstacle> for Obstacle {
             autopilot::Obstacle::FencesInOtherFrame => Self::FencesInOtherFrame,
             autopilot::Obstacle::StartInOtherFrame => Self::StartInOtherFrame,
             autopilot::Obstacle::StartUnknown => Self::StartUnknown,
+            autopilot::Obstacle::HeadingTooUncertain { sigma, limit } => Self::HeadingTooUncertain {
+                sigma_deg: degrees(sigma),
+                limit_deg: degrees(limit),
+            },
             autopilot::Obstacle::BelowFloor { item } => Self::BelowFloor {
                 item: item_number(item),
             },
@@ -455,6 +464,19 @@ impl From<strapdown::Missing> for Missing {
                 sigma_deg: degrees(sigma),
             },
             strapdown::Missing::MagneticModel => Self::MagneticModel,
+            strapdown::Missing::RestartUncertainty => Self::RestartUncertainty,
+            strapdown::Missing::Velocities => Self::Velocities,
+            strapdown::Missing::Carrier(problem) => Self::Carrier(problem.into()),
+            strapdown::Missing::GyroTooCoarse { sigma } => Self::GyroTooCoarse {
+                sigma_deg: degrees(sigma),
+            },
+            strapdown::Missing::NotTheEarthRate { horizontal, vertical } => Self::NotTheEarthRate {
+                horizontal_deg_h: degrees_per_hour(horizontal),
+                vertical_deg_h: degrees_per_hour(vertical),
+            },
+            strapdown::Missing::HeadingHidden { sigma } => Self::HeadingHidden {
+                sigma_deg: degrees(sigma),
+            },
             strapdown::Missing::MagSamples(problem) => Self::MagSamples(problem.into()),
             strapdown::Missing::FieldTooWeak { sigma } => Self::FieldTooWeak {
                 sigma_deg: degrees(sigma),
@@ -524,6 +546,22 @@ impl Missing {
                 sigma: degrees(sigma_deg),
             },
             Self::MagneticModel => strapdown::Missing::MagneticModel,
+            Self::RestartUncertainty => strapdown::Missing::RestartUncertainty,
+            Self::Velocities => strapdown::Missing::Velocities,
+            Self::Carrier(problem) => strapdown::Missing::Carrier(problem.into()),
+            Self::GyroTooCoarse { sigma_deg } => strapdown::Missing::GyroTooCoarse {
+                sigma: degrees(sigma_deg),
+            },
+            Self::NotTheEarthRate {
+                horizontal_deg_h,
+                vertical_deg_h,
+            } => strapdown::Missing::NotTheEarthRate {
+                horizontal: AngularVelocity::new::<degree_per_hour>(f64::from(horizontal_deg_h)),
+                vertical: AngularVelocity::new::<degree_per_hour>(f64::from(vertical_deg_h)),
+            },
+            Self::HeadingHidden { sigma_deg } => strapdown::Missing::HeadingHidden {
+                sigma: degrees(sigma_deg),
+            },
             Self::MagSamples(problem) => strapdown::Missing::MagSamples(problem.into()),
             Self::FieldTooWeak { sigma_deg } => strapdown::Missing::FieldTooWeak {
                 sigma: degrees(sigma_deg),
@@ -603,6 +641,9 @@ impl From<strapdown::SensorProblem> for SensorProblem {
             strapdown::SensorProblem::DisagreesOnHeading(angle) => Self::DisagreesOnHeading {
                 angle_deg: degrees(angle),
             },
+            strapdown::SensorProblem::DisagreesOnVelocity(speed) => Self::DisagreesOnVelocity {
+                speed_m_s: meters_per_second(speed),
+            },
         }
     }
 }
@@ -617,6 +658,9 @@ impl From<SensorProblem> for strapdown::SensorProblem {
             }
             SensorProblem::DisagreesOnHeading { angle_deg } => {
                 Self::DisagreesOnHeading(Angle::new::<angle::degree>(f64::from(angle_deg)))
+            }
+            SensorProblem::DisagreesOnVelocity { speed_m_s } => {
+                Self::DisagreesOnVelocity(Velocity::new::<velocity::meter_per_second>(f64::from(speed_m_s)))
             }
         }
     }

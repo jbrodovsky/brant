@@ -1,0 +1,52 @@
+# A trip of the Otter, a boat with two propellers, where there is no GNSS, as below the water or beside a jammer. It was told where it
+# starts, and a camera that looks at the ground shows its speed. Run it from the root of the repository:
+#
+#     brant sail examples/sail-without-gnss.toml
+
+[source]
+kind = "simulator"
+seed = 1
+date = 2026-06-21   # for the Earth's magnetic field
+
+[source.start]      # at its mooring
+latitude_deg = 45.6
+longitude_deg = 10.65
+height_m = 112.0    # of the water, above the ellipsoid
+course_deg = 90.0
+
+[source.current]
+to_north_m_s = 0.2
+to_east_m_s = 0.5
+
+[vehicle]
+kind = "two-propellers"
+
+# There are only these sensors, and no `[sensors.gnss]`.
+[sensors.imu]
+
+[sensors.baro]
+
+[sensors.mag]
+
+[[sensors.odometry]]
+kind = "visual"
+
+# How well whoever lets it go knows its start. Its magnetometer shows its heading.
+[start_uncertainty]
+position_m = 1.0
+
+# How uncertain its navigation can get until it stops. By default, that is 10 m.
+[failsafe]
+position_m = 20.0
+
+[estimator]
+kind = "ekf"
+
+[guidance]
+kind = "integral-line-of-sight"
+
+[mission]
+file = "examples/sail-mission.toml"
+
+[output]
+folder = "target/sail-without-gnss"

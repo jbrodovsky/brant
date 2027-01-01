@@ -45,10 +45,46 @@ pub(super) trait Sensor: SpiDevice + DelayNs + Clone {}
 
 impl<S: SpiDevice + DelayNs + Clone> Sensor for S {}
 
-/// The receiver, IMU, and optional motion-capture connection.
-pub(super) struct Devices<L, S> {
+/// How long to wait for more samples of the chip if there is no receiver to wait for. It keeps those of at least 30 ms.
+const PAUSE_MS: u32 = 5;
+
+/// A GNSS receiver and the line to it.
+pub(super) struct Receiver<L> {
     line: L,
-    receiver: UBlox,
+    driver: UBlox,
+}
+
+impl<L: Line> Receiver<L> {
+    pub(super) fn new(line: L, config: &ReceiverConfig) -> Result<Self, RecordError> {
+        let driver = UBlox::new(receiver_config(config)?);
+        Ok(Self { line, driver })
+    }
+
+    /// Waits for some milliseconds at most.
+    fn read(&mut self, now: &impl Fn() -> Micros) -> Vec<SensorEvent> {
+        let time = now();
+        if self.driver.needs_set_up(time) {
+            let mut settings = Vec::new();
+            self.driver.set_up(time, &mut settings);
+            self.line.write(&settings);
+        }
+        let mut buffer = [0; 256];
+        let bytes = self.line.read(&mut buffer);
+        let time = now();
+        let driver = &mut self.driver;
+        let events = bytes.iter().filter_map(|byte| driver.receive(*byte, time)?.event());
+        events.collect()
+    }
+
+    fn problem(&self, now: Micros) -> Option<String> {
+        let problem = self.line.problem().map(ToOwned::to_owned);
+        problem.or_else(|| described(self.driver.state(now)).map(ToOwned::to_owned))
+    }
+}
+
+/// The IMU, and the optional receiver and motion-capture connection.
+pub(super) struct Devices<L, S> {
+    receiver: Option<Receiver<L>>,
     /// Where the chip is, for messages.
     bus: PathBuf,
     /// The clock of the chip's bus.
@@ -61,14 +97,13 @@ pub(super) struct Devices<L, S> {
 }
 
 impl<L: Line, S: Sensor> Devices<L, S> {
-    pub(super) fn new(line: L, gnss: &ReceiverConfig, spi: S, imu: &ImuChipConfig) -> Result<Self, RecordError> {
+    pub(super) fn new(receiver: Option<Receiver<L>>, spi: S, imu: &ImuChipConfig) -> Result<Self, RecordError> {
         let axes = mounting(direction(imu.x_axis), direction(imu.y_axis)).ok_or_else(|| RecordError::Setting {
             section: "[imu]",
             problem: "x_axis and y_axis: they can't point along the same line".to_owned(),
         })?;
         Ok(Self {
-            line,
-            receiver: UBlox::new(receiver_config(gnss)?),
+            receiver,
             bus: imu.bus.clone(),
             delay: spi.clone(),
             imu: Icm42688::new(spi, axes, sample_rate(imu.rate_hz)?),
@@ -95,27 +130,17 @@ impl<L: Line, S: Sensor> Devices<L, S> {
 
     /// Waits for what comes next, and gives all of it. The measurements of each device are in the order of their times.
     pub(super) fn read(&mut self, now: &impl Fn() -> Micros) -> Vec<SensorEvent> {
-        let mut events = self.read_receiver(now);
+        let mut events = if let Some(receiver) = &mut self.receiver {
+            receiver.read(now)
+        } else {
+            self.delay.delay_ms(PAUSE_MS);
+            Vec::new()
+        };
         events.extend(self.read_imu(now()));
         if let Some(mocap) = &mut self.mocap {
             mocap.read(now, &mut events);
         }
         events
-    }
-
-    fn read_receiver(&mut self, now: &impl Fn() -> Micros) -> Vec<SensorEvent> {
-        let time = now();
-        if self.receiver.needs_set_up(time) {
-            let mut settings = Vec::new();
-            self.receiver.set_up(time, &mut settings);
-            self.line.write(&settings);
-        }
-        let mut buffer = [0; 256];
-        let bytes = self.line.read(&mut buffer);
-        let time = now();
-        let receiver = &mut self.receiver;
-        let events = bytes.iter().filter_map(|byte| receiver.receive(*byte, time)?.event());
-        events.collect()
     }
 
     fn read_imu(&mut self, now: Micros) -> Vec<SensorEvent> {
@@ -145,10 +170,9 @@ impl<L: Line, S: Sensor> Devices<L, S> {
         }
     }
 
-    /// What is wrong with the receiver, if anything is.
+    /// What is wrong with the receiver, if there is one and something is wrong.
     pub(super) fn receiver_problem(&self, now: Micros) -> Option<String> {
-        let problem = self.line.problem().map(ToOwned::to_owned);
-        problem.or_else(|| described(self.receiver.state(now)).map(ToOwned::to_owned))
+        self.receiver.as_ref()?.problem(now)
     }
 
     /// What is wrong with motion capture, if configured and something is wrong.
@@ -181,13 +205,16 @@ pub(super) const fn described(state: LinkState) -> Option<&'static str> {
 /// Opens the devices that `config` names. The receiver needn't be there yet.
 #[cfg(target_os = "linux")]
 pub(super) fn open(config: &crate::config::RecordConfig) -> Result<Devices<SerialLine, linux::SpiBus>, RecordError> {
-    // A USB port takes any rate.
-    let line = SerialLine::new(&config.gnss.port, config.gnss.baud_rate.unwrap_or(115_200));
+    let receiver = config.gnss.as_ref().map(|gnss| {
+        // A USB port takes any rate.
+        let line = SerialLine::new(&gnss.port, gnss.baud_rate.unwrap_or(115_200));
+        Receiver::new(line, gnss)
+    });
     let bus = linux::SpiBus::open(&config.imu.bus, config.imu.bus_speed_hz).map_err(|problem| RecordError::Imu {
         bus: config.imu.bus.clone(),
         problem,
     })?;
-    Devices::new(line, &config.gnss, bus, &config.imu)
+    Devices::new(receiver.transpose()?, bus, &config.imu)
 }
 
 #[cfg(target_os = "linux")]
