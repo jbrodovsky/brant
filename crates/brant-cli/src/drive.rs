@@ -529,7 +529,7 @@ impl<'a> Drive<'a> {
             participation: Participation::default(),
             history: PoseHistory::new(HISTORY),
             finder,
-            fixes: Fixes::new(plane, config.motion.gnss.as_ref()),
+            fixes: Fixes::new(plane),
             outages: outages(config)?,
             guard: guard(&config.lidar)?,
             is_guarded: false,

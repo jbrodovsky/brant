@@ -87,6 +87,9 @@ A vehicle that lacks what a scheme needs is refused before the flight:
 
 - **A cascade is for studies.** Its second filter has no magnetometer, and it only takes the solution of the first one if that makes it
   more certain. In the example, it left 504 of 506 of them unused, and its heading was worse than that of one filter.
+- **Errors that last can't be averaged away, and the schemes differ in what they make of that.** In simulation, `lasting` in `[sensors.gnss]` gives
+  each receiver an error of its own. A federation counts on that, so it is too sure of itself if real receivers share one, such as that of the
+  ionosphere. One filter takes the error for the same in all of them. Ten simulated flights were about half as far off as it said.
 - **A scheme with several filters is for one IMU.** With [several IMUs](multiple-imus.md), each has a filter with all receivers.
 - **Another source of positions can't have the numbers 1 and 2.** With [MAVLink](qgroundcontrol.md), the number of a source is the component id of its sender.
 - **The table is from two simulated flights in each cell**, not from real receivers. A drift of the second receiver was flown with another

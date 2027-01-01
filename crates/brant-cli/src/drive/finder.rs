@@ -1,7 +1,7 @@
 //! What finds the robot by its lidar: the map that it makes, or one that it has already.
 
 use brant_map::{LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid};
-use brant_world::{GnssReceiver, position};
+use brant_world::position;
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
@@ -77,8 +77,6 @@ pub(super) struct Fixes {
     used_at: Option<Micros>,
     /// Since when the robot goes by GNSS, or did last.
     preferred_at: Option<Micros>,
-    /// How far the receiver is off for a long time, in metres. That doesn't show in how sure the navigation is.
-    gnss_lasting: f64,
     /// Whether the robot goes by GNSS, because its map has drifted.
     prefers_gnss: bool,
 }
@@ -234,16 +232,10 @@ impl Finder {
 }
 
 impl Fixes {
-    /// For a navigation on this `plane`, which may have GNSS.
-    pub(super) fn new(plane: TangentPlane, receiver: Option<&GnssReceiver>) -> Self {
-        let lasting = receiver.and_then(|receiver| receiver.errors.lasting);
-        let [north, east] = lasting.map_or([0.0; 2], |lasting| {
-            let [north, east, _] = lasting.position_ned;
-            [north, east].map(|sigma| sigma.get::<meter>())
-        });
+    /// For a navigation on this `plane`.
+    pub(super) const fn new(plane: TangentPlane) -> Self {
         Self {
             plane,
-            gnss_lasting: north.hypot(east),
             prefers_gnss: false,
             last: None,
             corrections: 0,
@@ -300,7 +292,7 @@ impl Fixes {
             self.prefers_gnss = true;
         } else if self.prefers_gnss {
             let (sigmas, more) = AGREES;
-            let far = sigmas * known_to.get::<meter>().hypot(self.gnss_lasting) + more;
+            let far = sigmas * known_to.get::<meter>() + more;
             self.prefers_gnss = (position(located) - position(here)).norm() > far;
         }
         !self.prefers_gnss
@@ -339,7 +331,7 @@ mod tests {
     /// Otherwise, it would jump to where the drifted map has it as soon as somebody jams its receiver.
     #[test]
     fn when_gnss_goes_the_robot_goes_by_its_motion_until_the_map_knows_better() {
-        let mut fixes = Fixes::new(TangentPlane::local(), None);
+        let mut fixes = Fixes::new(TangentPlane::local());
         let mut trusts = |now: u64, known_to| {
             fixes.gnss_at = Some(Micros(10_000_000));
             let known_to = Length::new::<meter>(known_to);
@@ -360,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_map_that_has_drifted_makes_room_for_gnss_until_it_fits_again() {
-        let mut fixes = Fixes::new(TangentPlane::local(), None);
+        let mut fixes = Fixes::new(TangentPlane::local());
         let known_to = Length::new::<meter>(0.3);
         let second = |second: u64| Micros(second * 1_000_000);
         let mut trusts = |now, map, is_adrift, gnss: Option<u64>| {
@@ -384,7 +376,7 @@ mod tests {
     /// the robot.
     #[test]
     fn gnss_that_the_navigation_rejects_does_not_keep_the_map_away() {
-        let mut fixes = Fixes::new(TangentPlane::local(), None);
+        let mut fixes = Fixes::new(TangentPlane::local());
         let mut trusts = |second: u64, outcome, known_to| {
             let now = Micros(second * 1_000_000);
             fixes.gnss_at = Some(now);
@@ -422,7 +414,7 @@ mod tests {
             pose: PlanarPose::default(),
             covariance: Matrix3::identity(),
         };
-        let mut fixes = Fixes::new(TangentPlane::local(), None);
+        let mut fixes = Fixes::new(TangentPlane::local());
         let scans = (0..25).map(|scan| (Micros(scan * 100_000), u32::from(scan >= 13)));
         let given: Vec<_> = scans
             .filter(|(time, corrections)| fixes.next(*time, &located, *corrections).is_some())

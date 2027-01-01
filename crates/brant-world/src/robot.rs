@@ -7,8 +7,9 @@ use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    DifferentialDrive, MagneticField, Micros, NavError, Ned, PlanarConfig, PlanarMagnetometer, PlanarNavigator,
-    PlanarPose, PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, Vec3, WheelRates,
+    DifferentialDrive, GaussMarkov, MagneticField, Micros, NavError, Ned, PlanarConfig, PlanarMagnetometer,
+    PlanarNavigator, PlanarPose, PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, Vec3,
+    WheelRates,
 };
 use strapdown_physics::{
     BodyState, DifferentialRover, GnssErrors, ImuErrors, MagErrors, OdometryErrors, RoverConfig, Seed, SensorErrors,
@@ -64,6 +65,17 @@ pub struct Magnetometer {
     pub errors: MagErrors,
     /// The Earth's field around the robot, which the estimator knows, too.
     pub field: Vec3<Ned, MagneticField>,
+}
+
+/// The part of a receiver's errors that lasts, as the navigator is told of it. It has one number for north and east, so it gets the larger.
+fn lasting_error(errors: &GnssErrors) -> Option<GaussMarkov<Length>> {
+    let lasting = errors.lasting?;
+    let [north, east, _] = lasting.position_ned;
+    let deviation = north.max(east);
+    (deviation > Length::default()).then_some(GaussMarkov {
+        deviation,
+        time_constant: lasting.position_time_constant,
+    })
 }
 
 /// What shows a robot how it moves, with the errors of each: an IMU, up to two odometry sensors, or any mix of them. Outdoors, a GNSS
@@ -140,6 +152,7 @@ impl MotionSensors {
         let lever_arm = self.gnss.map_or_else(Vec3::zeros, |gnss| gnss.errors.lever_arm);
         let config = PlanarConfig {
             gnss_lever_arm: lever_arm,
+            gnss_error: self.gnss.and_then(|gnss| lasting_error(&gnss.errors)),
             magnetometer: self.mag.map(|mag| PlanarMagnetometer::new(mag.field)),
             ..PlanarConfig::new(plane)
         };

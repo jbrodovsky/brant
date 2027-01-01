@@ -324,6 +324,11 @@ height_m = 12.0
 
 The simulated receiver works everywhere, even in a building. `gnss_outage` in `[source]` says when it has no fixes.
 
+A real receiver is off by about the same for minutes. [`lasting`](fly.md) in `[sensors.gnss]` simulates that, and the navigation is told how large that error is. In ten
+simulated drives over the field below, with 1.5 m along north and along east for about five minutes, the navigation said from the fifth minute on that it was good to 1.1 to 1.5 m,
+and was off by 1.2 to 1.4 m. Before, it was surer than it should have been: half a minute after the start, the robot was 0.16 m off and said 0.04 m, and for the next two minutes it was up to 1.7
+times as far off as it said.
+
 | | Without GNSS | With GNSS |
 |---|---|---|
 | Where walls surround the robot | the map leads, to a few centimetres | the same |
