@@ -7,7 +7,7 @@
 mod commit;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Runs `git` in this `folder`, as nobody in particular.
@@ -84,5 +84,5 @@ fn the_commit_of_another_repository_around_it_does_not_count() {
     git(&other, &["add", "."]);
     git(&other, &["commit", "-q", "-m", "One"]);
     assert_eq!(commit::commit(&own), None);
-    assert!(commit::files(&own).is_empty());
+    assert_eq!(commit::files(&own), Vec::<PathBuf>::new());
 }
