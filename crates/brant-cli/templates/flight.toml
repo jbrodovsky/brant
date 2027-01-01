@@ -28,6 +28,9 @@ date = 2026-06-21
 #gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
 # The same for the magnetometer.
 #mag_outage = { begin_s = 30.0, duration_s = 20.0 }
+# A time in which the positions of one GNSS receiver go off by so many metres each
+# second. It doesn't say so. 0 is the first receiver.
+#gnss_drift = { receiver = 0, drift_ned_m_s = [0.1, 0.0, 0.0], begin_s = 30.0 }
 # Walls, buildings and hills around the vehicle, in a file of their own. The
 # flight fails if it touches one. Only for a flight from the ground.
 #surroundings = "my-surroundings.toml"
@@ -257,6 +260,8 @@ kind = "multirotor"
 #delay_s = 0.0
 # From the centre of mass to the antenna, forward, to the right and down.
 #lever_arm_m = [0.0, 0.0, -0.1]
+# How many such receivers there are, from 1 to 3. The estimator uses all of them.
+#receivers = 1
 
 [sensors.baro]
 # By default, it is no particular one.
@@ -347,6 +352,12 @@ kind = "multirotor"
 kind = "ekf"
 # What the plots and the log call it. By default, that is its kind.
 #name = "ekf"
+# How many navigators there are, for a vehicle with one IMU and several GNSS
+# receivers, as `[sensors.gnss]` says. "single" has all receivers in one.
+# "federated" has one for each of three receivers, joins them, and leaves out one that
+# contradicts the others. "cascaded" has one with the first receiver, and an "ekf"
+# that joins its solution with the other receivers.
+#scheme = "single"
 # What it believes of the sensors. By default, that is what `[sensors]` says. State
 # it here for an estimator that is wrong about them.
 #imu = "bmi088"

@@ -139,6 +139,7 @@ nav:
           - Handle a noisier IMU: guides/cli/noisy-imu.md
           - Use a sensor of your own: guides/cli/own-parts.md
           - Fly with several IMUs: guides/cli/multiple-imus.md
+          - Fly with several GNSS receivers: guides/cli/multiple-receivers.md
           - Handle late GNSS fixes: guides/cli/late-gnss.md
           - Look at a flight: guides/cli/view.md
           - Drive: guides/cli/drive.md

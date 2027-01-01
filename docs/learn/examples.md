@@ -77,6 +77,7 @@ These need no code, only the [installed](getting-started.md) `brant`:
 |---|---|
 | `examples/demo/multirotor.toml`, `examples/demo/fixed-wing.toml` | [a whole mission](../guides/cli/fly.md) from the ground to the ground, with a GNSS outage |
 | `examples/three-imus.toml` | the same mission with [three IMUs](../guides/cli/multiple-imus.md), of which one fails |
+| `examples/three-receivers.toml` | the same mission with [three GNSS receivers](../guides/cli/multiple-receivers.md), of which one goes wrong |
 | `examples/multirotor.toml`, `examples/fixed-wing.toml` | [legs](../guides/cli/fly.md) in the air |
 | `examples/sensors.toml` | the [sensors](../guides/cli/fly.md#configure-sensors) of a vehicle, for a flight to name |
 | `examples/planned-flight.toml`, `examples/route.toml` | hills and fences to [plan around with `brant fly`](../guides/cli/fly.md#plan-a-route-around-hills-and-fences) |

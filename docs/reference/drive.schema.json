@@ -979,6 +979,15 @@
             "null"
           ]
         },
+        "scheme": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Scheme"
+            }
+          ],
+          "default": "single",
+          "description": "Whether it is one INS, or several that work together. The settings here are then those of each."
+        },
         "sideslip_deg": {
           "default": null,
           "description": "For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a\nstandard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice\nwithout `airspeed`. See [`InsConfig::sideslip`].",
@@ -1165,6 +1174,14 @@
             "array",
             "null"
           ]
+        },
+        "receivers": {
+          "default": 1,
+          "description": "How many such receivers the vehicle has, from 1 to 3, each with errors of its own. The estimator uses all of them, and its\n`scheme` says whether together or each by itself. In the log, the first one sends fixes, and the others send positions and\nvelocities with the sources 1 and 2.\nUnit: receivers. Default: `1`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         },
         "velocity_ned_m_s": {
           "default": null,
@@ -2663,6 +2680,32 @@
         }
       },
       "type": "object"
+    },
+    "Scheme": {
+      "description": "How many navigators an estimator has, and how they work together.\n\nThose with several are for a vehicle with several GNSS receivers. The first receiver sends each `GnssFix`. The others send a\n[`PositionFix`](strapdown::PositionFix) and a [`VelocityFix`](strapdown::VelocityFix) with the [source](strapdown::SourceId) 1 and 2.",
+      "oneOf": [
+        {
+          "description": "One INS, which gets all measurements.",
+          "enum": [
+            "single"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "An INS for each of three receivers, and a solution from all of them. One that contradicts the others is left out: see\n[`FederatedIns`](strapdown::FederatedIns). The barometer, the magnetometer and the airspeed sensor are for all three.",
+          "enum": [
+            "federated"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "An INS with the first receiver and all other sensors, which gives its solution once a second to another with the other\nreceivers: see [`CascadedIns`](strapdown::CascadedIns). The second one is an EKF with 15 states.",
+          "enum": [
+            "cascaded"
+          ],
+          "type": "string"
+        }
+      ]
     },
     "SensorAxis": {
       "description": "A direction of the vehicle.",

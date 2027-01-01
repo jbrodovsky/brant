@@ -16,6 +16,7 @@ use super::navigation::EstimatorSetup;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
+use super::world::SimulatorFields;
 use super::{check_wind, start_uncertainty, world};
 use crate::around::Around;
 use crate::config::{FlightConfig, FlightVehicleConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
@@ -87,9 +88,9 @@ pub(super) fn would_do_for(config: &FlightConfig) -> bool {
     let Ok(source) = world::simulator_source(&config.source) else {
         return false;
     };
-    let outages = [("gnss_outage", source.gnss_outage), ("mag_outage", source.mag_outage)];
+    let faults = faults_on_the_earth(&source);
     orders_of(config).is_ok()
-        && LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
+        && LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &faults)
 }
 
 /// What a ground station calls the only vehicle that flies in a room.
@@ -109,9 +110,18 @@ pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError
     mission::orders(config.mission.as_ref(), config.mavlink.as_ref(), true, KIND)
 }
 
+/// Whether each fault is asked for that only means something on the Earth.
+const fn faults_on_the_earth(source: &SimulatorFields<'_>) -> [(&'static str, bool); 3] {
+    [
+        ("gnss_outage", source.gnss_outage.is_some()),
+        ("mag_outage", source.mag_outage.is_some()),
+        ("gnss_drift", source.gnss_drift.is_some()),
+    ]
+}
+
 pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
     let source = world::simulator_source(&config.source)?;
-    LocalFrame::check_outages(&[("gnss_outage", source.gnss_outage), ("mag_outage", source.mag_outage)])?;
+    LocalFrame::check_faults(&faults_on_the_earth(&source))?;
     let frame = LocalFrame::new(frame, config.mavlink.as_ref())?;
     let sensors = config.sensors_on_board();
     frame.check_in_the_air(&sensors)?;

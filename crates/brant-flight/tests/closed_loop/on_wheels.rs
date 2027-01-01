@@ -141,6 +141,7 @@ fn limits() -> OutsideLimits {
     OutsideLimits {
         position: meters(0.005),
         velocity: meters_per_second(0.01),
+        ..OutsideLimits::default()
     }
 }
 

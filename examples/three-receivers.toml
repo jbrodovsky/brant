@@ -1,0 +1,60 @@
+# The demo mission with three GNSS receivers. On the way, the first one begins to go off, and doesn't say so. Run it from the root of
+# the repository:
+#
+#     brant fly examples/three-receivers.toml
+#
+# Each receiver has a navigator of its own, and the one that contradicts the other two is left out. Try `scheme = "single"` to
+# see what the wrong receiver does to a navigator that has all three. It leaves target/three-receivers/flight.mcap, track.svg and
+# height-airspeed.svg.
+
+[mission]           # in place of legs, and the same for both vehicles
+file = "examples/demo/mission.toml"
+
+[source]
+kind = "simulator"
+seed = 1            # another number gives other sensor errors
+date = 2026-06-21   # for the Earth's magnetic field
+
+# After 90 s, its positions go off to the north, by another half a metre each second.
+[source.gnss_drift]
+receiver = 0
+drift_ned_m_s = [0.5, 0, 0]
+begin_s = 90
+
+[source.start]
+latitude_deg = 45.0
+longitude_deg = 10.0
+height_m = 250.0    # that of the ground, above the ellipsoid
+course_deg = 0.0    # where its nose points
+
+[source.wind]       # a quarter of the aircraft's airspeed, from the north-west
+kind = "steady"
+to_north_m_s = -5.0
+to_east_m_s = 3.75
+
+[vehicle]
+kind = "multirotor"
+
+[sensors.imu]
+
+[sensors.gnss]      # each has errors of its own
+receivers = 3
+
+[sensors.baro]
+
+[sensors.mag]
+
+[sensors.range]     # for the landing
+
+[estimator]
+kind = "ekf"        # or "ukf", "full_state_ekf"
+scheme = "federated"   # or "single", "cascaded"
+
+[guidance]          # or "line-of-sight", "integral-line-of-sight", "pure-pursuit"
+kind = "vector-field"
+
+[controller]        # or "pid"
+kind = "geometric"
+
+[output]
+folder = "target/three-receivers"

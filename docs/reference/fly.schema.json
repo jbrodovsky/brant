@@ -836,6 +836,15 @@
             "null"
           ]
         },
+        "scheme": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Scheme"
+            }
+          ],
+          "default": "single",
+          "description": "Whether it is one INS, or several that work together. The settings here are then those of each."
+        },
         "sideslip_deg": {
           "default": null,
           "description": "For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a\nstandard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice\nwithout `airspeed`. See [`InsConfig::sideslip`].",
@@ -1066,6 +1075,18 @@
                 "string",
                 "null"
               ]
+            },
+            "gnss_drift": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/GnssDriftConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A time in which the positions of one GNSS receiver go off ever further, and it doesn't say so.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
             },
             "gnss_outage": {
               "anyOf": [
@@ -1415,6 +1436,14 @@
             "null"
           ]
         },
+        "receivers": {
+          "default": 1,
+          "description": "How many such receivers the vehicle has, from 1 to 3, each with errors of its own. The estimator uses all of them, and its\n`scheme` says whether together or each by itself. In the log, the first one sends fixes, and the others send positions and\nvelocities with the sources 1 and 2.\nUnit: receivers. Default: `1`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
         "velocity_ned_m_s": {
           "default": null,
           "description": "The standard deviations of its velocity, in m/s.\nUnit: m/s. Default: the type's `Default` value, listed in the generated reference.",
@@ -1457,6 +1486,51 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "GnssDriftConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A GNSS receiver whose positions go off ever further. Its velocities stay right, and so do the other receivers.",
+      "properties": {
+        "begin_s": {
+          "description": "When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "drift_ned_m_s": {
+          "description": "How much further each second, in m/s to the north, to the east and down.\nUnit: m/s. Default: required.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "duration_s": {
+          "default": null,
+          "description": "How long it lasts, in seconds. The positions are then right at once. `None` is to the end of the flight.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "receiver": {
+          "default": 0,
+          "description": "Which receiver: 0 is the first, and 1 and 2 are the ones after it.\nUnit: none (dimensionless or a table). Default: `0`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "drift_ned_m_s",
+        "begin_s"
+      ],
       "type": "object"
     },
     "GnssErrorBlock": {
@@ -3422,6 +3496,32 @@
         }
       },
       "type": "object"
+    },
+    "Scheme": {
+      "description": "How many navigators an estimator has, and how they work together.\n\nThose with several are for a vehicle with several GNSS receivers. The first receiver sends each `GnssFix`. The others send a\n[`PositionFix`](strapdown::PositionFix) and a [`VelocityFix`](strapdown::VelocityFix) with the [source](strapdown::SourceId) 1 and 2.",
+      "oneOf": [
+        {
+          "description": "One INS, which gets all measurements.",
+          "enum": [
+            "single"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "An INS for each of three receivers, and a solution from all of them. One that contradicts the others is left out: see\n[`FederatedIns`](strapdown::FederatedIns). The barometer, the magnetometer and the airspeed sensor are for all three.",
+          "enum": [
+            "federated"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "An INS with the first receiver and all other sensors, which gives its solution once a second to another with the other\nreceivers: see [`CascadedIns`](strapdown::CascadedIns). The second one is an EKF with 15 states.",
+          "enum": [
+            "cascaded"
+          ],
+          "type": "string"
+        }
+      ]
     },
     "SensorAxis": {
       "description": "A direction of the vehicle.",

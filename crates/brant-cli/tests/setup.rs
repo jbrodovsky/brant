@@ -115,8 +115,8 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
     }
 }
 
-/// The keys of the estimator without `scheme`, whose choices need several GNSS receivers.
-fn estimator() -> Vec<String> {
+/// The keys of the estimator of a recording: without `scheme`, whose other choices need several GNSS receivers.
+fn estimator_of_a_recording() -> Vec<String> {
     let mut keys = keys::<EstimatorConfig>();
     keys.retain(|key| key != "scheme");
     keys
@@ -159,7 +159,9 @@ fn navigation_of_a_drive() -> Vec<String> {
 
 /// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
 fn keys_of_an_estimator() -> Vec<String> {
-    let (on_wheels, keys): (Vec<_>, Vec<_>) = estimator().into_iter().partition(|key| key.starts_with("standstill"));
+    let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
+        .into_iter()
+        .partition(|key| key.starts_with("standstill"));
     assert_eq!(on_wheels.len(), 3);
     keys
 }
@@ -459,7 +461,7 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("imu", keys::<ImuChipConfig>()),
         ("start", keys::<StartHeadingConfig>()),
         ("mocap", keys::<brant_cli::config::MocapConfig>()),
-        ("estimator", estimator()),
+        ("estimator", estimator_of_a_recording()),
         ("estimator.blocks", keys::<BlocksConfig>()),
     ] {
         // No recording has these sensors.

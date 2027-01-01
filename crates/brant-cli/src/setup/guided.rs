@@ -92,9 +92,13 @@ const OUTAGES: [Choice<bool>; 2] = [
     },
 ];
 
-const ESTIMATORS: [Choice<&str>; 2] = [
+const ESTIMATORS: [Choice<&str>; 3] = [
     part(EstimatorKind::Ekf.name(), "an extended Kalman filter"),
     part(EstimatorKind::Ukf.name(), "an unscented Kalman filter"),
+    part(
+        EstimatorKind::FullStateEkf.name(),
+        "an extended one with the attitude as roll, pitch and heading",
+    ),
 ];
 
 const PATH_LAWS: [Choice<&str>; 4] = [

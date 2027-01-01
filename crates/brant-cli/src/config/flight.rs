@@ -50,6 +50,7 @@ use crate::extension::Extended;
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
 ///         gnss_outage: None,
 ///         mag_outage: None,
+///         gnss_drift: None,
 ///         imu_failure: Vec::new(),
 ///     },
 ///     sensors: None,
@@ -388,7 +389,7 @@ impl FlightFile {
                     self.vehicle
                         .unwrap_or_else(|| FlightVehicleConfig::of(VehicleKind::Multirotor)),
                     for_every_imu,
-                    EstimatorSection::for_hardware(self.estimator),
+                    EstimatorSection::for_hardware(self.estimator)?,
                     self.guidance
                         .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
                     self.controller.unwrap_or(ControllerConfig::GEOMETRIC),
@@ -580,6 +581,10 @@ pub enum FlightSource {
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
         mag_outage: Option<OutageConfig>,
+        /// A time in which the positions of one GNSS receiver go off ever further, and it doesn't say so.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss_drift: Option<GnssDriftConfig>,
         /// The failures of IMUs, each written `[[source.imu_failure]]`.
         #[serde(default, deserialize_with = "imu_failure_sections")]
         /// Unit: none (dimensionless or a table). Default: `[]`.
@@ -728,6 +733,26 @@ pub struct OutageConfig {
     /// How long it is, in seconds.
     /// Unit: seconds. Default: required.
     pub duration_s: f64,
+}
+
+/// A GNSS receiver whose positions go off ever further. Its velocities stay right, and so do the other receivers.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GnssDriftConfig {
+    /// Which receiver: 0 is the first, and 1 and 2 are the ones after it.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `0`.
+    pub receiver: u8,
+    /// How much further each second, in m/s to the north, to the east and down.
+    /// Unit: m/s. Default: required.
+    pub drift_ned_m_s: [f64; 3],
+    /// When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].
+    /// Unit: seconds. Default: required.
+    pub begin_s: f64,
+    /// How long it lasts, in seconds. The positions are then right at once. `None` is to the end of the flight.
+    #[serde(default)]
+    /// Unit: seconds. Default: omitted; see the description for its effect.
+    pub duration_s: Option<f64>,
 }
 
 /// A failure of one IMU. The others go on as they were.
