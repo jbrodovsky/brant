@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
+use crate::board::{self, Runner};
 use crate::budget;
 use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
@@ -207,6 +208,20 @@ enum Command {
         #[arg(long)]
         pace_from_stdin: bool,
     },
+    /// Fly a mission in the simulator and again on a microcontroller, or an emulated one, and say where the two first differ.
+    ///
+    /// The config is one of `fly`, with a mission file or a planned route. This computer flies it first and keeps all that the autopilot was given.
+    /// Then the program of the crate `brant-board` flies on the same. After each step, 48 numbers have to have the same bits: what
+    /// the autopilot is doing, the actuators, and where the vehicle is and how sure the estimator is of that.
+    /// It also says which step took the processor the longest.
+    ///
+    /// Without a command after `--`, the program runs in QEMU, which `qemu-system-arm` has to be installed for. For a real board, give
+    /// the command that runs a program on it and lets it read and write files here, such as
+    /// `-- probe-rs run --chip STM32H743VITx --semihosting-file mission.bin --semihosting-file answers.bin`. It runs in the output
+    /// folder, and the program's path is added at its end.
+    ///
+    /// The exit code is 1 if there is a difference.
+    Board(BoardOptions),
     /// Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons.
     ///
     /// Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a
@@ -287,6 +302,28 @@ enum Command {
     /// program of your own can then be built on the same versions. The commit is `null` if nobody knows it.
     #[command(hide = true)]
     Source,
+}
+
+/// Options of `brant board`.
+#[derive(Debug, Args)]
+struct BoardOptions {
+    /// The TOML config file of the flight. Paths in it are relative to the folder in which this command runs.
+    config: PathBuf,
+    /// The program for the chip: the ELF file that cargo makes of `brant-board`.
+    #[arg(long, value_name = "FILE")]
+    program: PathBuf,
+    /// Which random numbers the sensors and the gusts get, instead of what the config says.
+    #[arg(long)]
+    seed: Option<u64>,
+    /// The folder for the results, instead of the one in the config.
+    #[arg(short, long, value_name = "FOLDER")]
+    output: Option<PathBuf>,
+    /// Write the comparison as JSON to this file, too.
+    #[arg(long, value_name = "FILE.json")]
+    json: Option<PathBuf>,
+    /// What runs the program on a board.
+    #[arg(last = true, value_name = "COMMAND")]
+    runner: Vec<String>,
 }
 
 /// Options of `brant poses`.
@@ -684,6 +721,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
+        Command::Board(options) => fly_on_board(options, extension)?,
         Command::Poses(options) => send_poses(options)?.into(),
         Command::Diagram(options) => show_diagrams(options)?,
     })
@@ -726,6 +764,41 @@ const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
         (false, true) => Some(FrameKind::Geodetic),
         (false, false) => None,
     }
+}
+
+/// Flies a mission here and on a board, and compares the two.
+fn fly_on_board(options: &BoardOptions, extension: Option<&dyn Extension>) -> Result<Results, Box<dyn Error>> {
+    let (mut config, table) = flight_file(&options.config, None, extension)?;
+    if let Some((extension, _)) = extension.zip(table) {
+        return Err(format!("[{}]: the program for a board doesn't have this", extension.name()).into());
+    }
+    let FlightSource::Simulator { seed, .. } = &mut config.source else {
+        return Err("[source] kind: only a simulated flight can be flown on a board, too".into());
+    };
+    replace(seed, options.seed);
+    replace(&mut config.output.folder, options.output.clone());
+    let own = files_of(&options.config);
+    check_mission_path(config.route.is_some(), &config.output, &own, options.json.as_deref())?;
+    let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
+    check_report_paths([options.json.as_deref()], &protected)?;
+    check_outputs(options.json.as_deref(), &config.output, &fly::outputs(Medium::Air))?;
+    check_outputs(options.json.as_deref(), &config.output, &board::FILES)?;
+    let runner = Runner {
+        program: &options.program,
+        command: &options.runner,
+    };
+    let comparison = board::compare(&config, &runner)?;
+    if let Some(json) = &options.json {
+        results::write(&results::board(&comparison), json)?;
+    }
+    Ok(Results {
+        text: comparison.to_string(),
+        code: if comparison.is_same() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        },
+    })
 }
 
 /// Reads a config: `with` the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.

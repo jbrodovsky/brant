@@ -3,7 +3,7 @@
 //! The vehicle stands still until it knows how it is turned and where it is. Then the program at the other end of the
 //! [line](super::link) has it armed. The log begins there, because that is where the flight's estimator begins.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -34,10 +34,11 @@ use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
 use super::odometry::check_origin;
-use super::parts::AnyCourseLaw;
+use super::parts::{AnyCourseLaw, course_law};
 use super::recorder::{Moment, Recorder};
 use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
+use super::tape::Tape;
 use super::tuning::Tuning;
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, signal_recorder, world};
@@ -49,6 +50,7 @@ use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use crate::signals::SignalRecorder;
+use brant_board::Plain as _;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -197,6 +199,37 @@ pub(super) fn fly<V: MissionVehicle>(
     let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
     flight.participation = super::take_part(invited)?;
     flight.fly()
+}
+
+/// Flies as `orders` say, and also returns the law by which the vehicle followed its paths and all that its autopilot was
+/// given.
+pub(super) fn fly_on_tape<V: MissionVehicle>(
+    setup: Setup<'_, V>,
+    orders: Orders<'_>,
+) -> Result<(FlightSummary, Tape), FlightError> {
+    let tape = Rc::new(RefCell::new(Tape::default()));
+    let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
+    tape.borrow_mut().keep_fences(flight.commander.fences());
+    flight.tape = Some(Rc::clone(&tape));
+    let summary = flight.fly()?;
+    Ok((summary, tape.take()))
+}
+
+/// The fences and the law of the paths for what `orders` say.
+pub(super) fn fences_and_law<V: MissionVehicle>(
+    setup: &Setup<'_, V>,
+    orders: &Orders<'_>,
+) -> Result<(Fences, AnyCourseLaw), FlightError> {
+    let fences = match orders {
+        Orders::File(source) => read::<V>(source, setup.site.origin())?.1,
+        Orders::Planned(mission) => build::<V>("[route]", mission, setup.site.origin())?.1,
+        Orders::GroundStation(..) => {
+            return Err(Section::new("[mavlink]").refuse("nobody can say twice the same over it: name a mission file"));
+        }
+    };
+    let guidance = Section::new("[guidance]");
+    let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
+    Ok((fences, course_law(setup.guidance, &laws)?))
 }
 
 /// How long the mission should take at this `speed`. That of a ground station isn't known, and counts as none.
@@ -385,6 +418,8 @@ struct MissionFlight<V: MissionVehicle> {
     /// When the mission was planned from `[route]`, written to `mission.toml` in `output_folder` on completion.
     planned_mission: Option<std::sync::Arc<MissionConfig>>,
     output_folder: PathBuf,
+    /// Keeps what the autopilot is given, if somebody wants that.
+    tape: Option<Rc<RefCell<Tape>>>,
 }
 
 impl<V: MissionVehicle> MissionFlight<V> {
@@ -479,6 +514,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             },
             planned_mission,
             output_folder: output.folder.clone(),
+            tape: None,
         })
     }
 
@@ -569,6 +605,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
         self.has_log = true;
+        if let Some(tape) = &self.tape {
+            tape.borrow_mut().begin(start);
+        }
         self.record_scene(start.time)?;
         let items = self.participation.introduce(start.time)?;
         Ok(self.recorder.add_items(&items)?)
@@ -663,6 +702,13 @@ impl<V: MissionVehicle> MissionFlight<V> {
         }
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
+        if let Some(tape) = &self.tape {
+            let solution = self.commander.estimator().map(Estimator::solution);
+            let actuators = V::for_log(&output.actuators).plain();
+            let mut tape = tape.borrow_mut();
+            tape.give(time, &events);
+            tape.take(time, &output.status, actuators, solution.as_ref());
+        }
         if let CommanderStatus::Armed(armed) = &output.status {
             self.part = FlightPart::Item(armed.stage.item);
             let said = Status::new(time, &output.status);
@@ -678,6 +724,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
             self.total.note_noise(noisy);
         }
         self.from_outside = self.link.exchange(time, &output.status, &mut self.commander)?;
+        if let Some(tape) = &self.tape {
+            tape.borrow_mut().hear(self.link.heard());
+        }
         self.tune();
         self.let_go_if_ready(time, &output.status)?;
         self.world.command(&V::for_world(&output.actuators))?;
@@ -923,7 +972,7 @@ fn commander<V: MissionVehicle>(
 ) -> Result<AnyCommander<V>, FlightError> {
     let guidance = Section::new("[guidance]");
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
-    let follower = PathFollower::new(AnyCourseLaw::new(setup.guidance, &laws)?);
+    let follower = PathFollower::new(course_law(setup.guidance, &laws)?);
     let parts = match &setup.site {
         Site::OnTheEarth(start, pilot) => parts_on_the_earth(setup, start, pilot, estimator_start)?,
         Site::Local(site) => parts_in_a_local_frame(setup, site, estimator_start)?,
