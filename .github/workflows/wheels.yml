@@ -1,8 +1,10 @@
-# Builds the wheels of python/ for each system, and tests each on a computer that has no Rust compiler. It publishes nothing.
+# Builds the wheels of python/ for each system, tests each on a computer that has no Rust compiler, and makes a download of the
+# program in it. It publishes nothing: publish.yml does, with what this has made.
 name: Wheels
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -14,12 +16,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The older Ubuntu, so that the program starts with an older glibc, too.
         system: [ubuntu-22.04, ubuntu-22.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v5
       - run: rustup show
       - uses: astral-sh/setup-uv@v10.4.0
-      - run: uv build --wheel --out-dir dist
+      # Not `uv build`: PyPI refuses the wheel for Linux that it makes, because that doesn't name the glibc that it needs.
+      - run: uvx --from "maturin>=1.9,<2" maturin build --release --locked --out dist
         working-directory: python
       - uses: actions/upload-artifact@v5
         with:
@@ -48,3 +52,31 @@ jobs:
         shell: bash
         working-directory: python
         run: uv run --isolated --no-project --with "$(ls ../dist/*.whl)" --with "pytest>=8" pytest
+
+  # After the tests, so that nothing that fails them can be downloaded.
+  archive:
+    name: Downloads
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: wheel-*
+          path: wheels
+      - name: Take the program out of each wheel
+        run: |
+          while read -r runner system; do
+            python3 .github/make-archive.py wheels/wheel-"$runner"/*.whl "$system" archives
+          done <<'END'
+          ubuntu-22.04 linux-x86_64
+          ubuntu-22.04-arm linux-aarch64
+          macos-latest macos-aarch64
+          windows-latest windows-x86_64
+          END
+          cd archives && sha256sum brant-* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v5
+        with:
+          name: archives
+          path: archives/
+          if-no-files-found: error
