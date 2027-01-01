@@ -187,3 +187,13 @@ fn a_filter_for_each_imu_and_none_for_a_room() {
     let error = settings::read(&examples.join("room.toml"), None).unwrap_err();
     assert!(error.to_string().contains("local frame"), "{error}");
 }
+
+#[test]
+fn a_program_can_be_built_on_the_same_source() {
+    let source: Value = serde_json::from_str(&brant(&["source"])).unwrap();
+    assert_eq!(source["repository"], "https://github.com/jbrodovsky/brant");
+    assert!(source["lock_file"].as_str().unwrap().contains("name = \"strapdown\""));
+    // It depends on where this was built.
+    let is_a_hash = |commit: &str| commit.len() == 40 && commit.bytes().all(|digit| digit.is_ascii_hexdigit());
+    assert!(source["commit"].as_str().is_none_or(is_a_hash), "{source}");
+}

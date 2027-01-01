@@ -280,6 +280,10 @@ enum Command {
     /// `null` if there is nothing.
     #[command(hide = true)]
     Extension,
+    /// Print where the source of this program is, as JSON: the repository, the commit, and the `Cargo.lock` that it was built with. A
+    /// program of your own can then be built on the same versions. The commit is `null` if nobody knows it.
+    #[command(hide = true)]
+    Source,
 }
 
 /// Options of `brant poses`.
@@ -608,6 +612,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
         )?
         .into(),
         Command::Extension => format!("{:#}\n", describe_extension(extension)).into(),
+        Command::Source => format!("{:#}\n", settings::source()).into(),
         Command::Reference => reference::markdown(&Arguments::command()).into(),
         Command::Drive {
             config,

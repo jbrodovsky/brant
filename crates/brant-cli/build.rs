@@ -1,10 +1,12 @@
 //! Refuses to build without the compiler flag of `.cargo/config.toml` that the failsafes need, since nothing else would
 //! show that it is missing.
 
+#[path = "build/commit.rs"]
+mod commit;
 #[path = "build/config_schema.rs"]
 mod config_schema;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs, io};
 
@@ -27,8 +29,21 @@ fn copy_lock_file() -> io::Result<()> {
     fs::copy(lock_file, Path::new(&folder("OUT_DIR")?).join("Cargo.lock")).map(|_| ())
 }
 
+/// Says from which commit this is built, for `brant source`. It is empty if nobody knows, or if a part of the program was changed.
+fn tell_commit() {
+    let folder = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+    for file in commit::files(&folder) {
+        println!("cargo::rerun-if-changed={}", file.display());
+    }
+    println!(
+        "cargo::rustc-env=BRANT_COMMIT={}",
+        commit::commit(&folder).unwrap_or_default()
+    );
+}
+
 fn main() -> ExitCode {
     println!("cargo::rerun-if-changed=build.rs");
+    tell_commit();
     let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
     if flags.contains(NEEDED) {
         if let Err(error) = copy_lock_file() {
