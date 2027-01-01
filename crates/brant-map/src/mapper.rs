@@ -203,7 +203,8 @@ impl Mapper {
     /// Takes the next scan. `pose_at` says where another source of motion has the robot at a time, as for
     /// [`ScanOdometry::step`].
     ///
-    /// On an ordinary computer, a scan takes 2 ms on average, and up to 0.1 s where the robot may be back at an earlier place.
+    /// On an ordinary computer, a scan takes 2 ms on average, and up to 0.1 s where the robot may be back at an earlier place, or 0.25 s
+    /// where that may be one of many.
     ///
     /// # Errors
     ///
