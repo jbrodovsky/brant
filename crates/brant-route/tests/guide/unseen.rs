@@ -45,24 +45,29 @@ fn it_goes_far_beyond_its_map_and_around_what_it_sees() {
 }
 
 /// The goals are in the corner of a cell that is the farthest from where the robot comes from. The cell has the time to its middle, which
-/// is none at all, and so doesn't say that the robot has to go on.
+/// is none at all, and so doesn't say that the robot has to go on. The cells beside it have that time, too, and so seem nearer than they
+/// are. How much room the robot wants changes where it gets to them.
 #[test]
 fn it_gets_across_a_large_cell_to_its_goal() {
     let cells = GridConfig {
         cell: Length::new::<meter>(0.25),
         ..GridConfig::default()
     };
-    let config = GuideConfig {
-        unseen: Unseen::Open,
-        ..config()
-    };
-    let mut drive = Drive {
-        guide: Guide::new(&OccupancyGrid::new(cells).unwrap(), config).unwrap(),
-        ..drive(Unseen::Open, Vec::new())
-    };
-    for goal in [[3.24, 3.24], [1.01, 1.01], [3.01, -0.76], [1.24, -2.99]] {
-        assert_eq!(drive.go_to(goal, None), Progress::Arrived, "{goal:?}");
-        assert!(off(&drive, goal) < 0.06, "{goal:?}");
+    let map = OccupancyGrid::new(cells).unwrap();
+    for margin in [0.25, 0.5] {
+        let config = GuideConfig {
+            unseen: Unseen::Open,
+            margin: Length::new::<meter>(margin),
+            ..config()
+        };
+        let mut drive = Drive {
+            guide: Guide::new(&map, config).unwrap(),
+            ..drive(Unseen::Open, Vec::new())
+        };
+        for goal in [[3.24, 3.24], [1.01, 1.01], [3.01, -0.76], [1.24, -2.99]] {
+            assert_eq!(drive.go_to(goal, None), Progress::Arrived, "{goal:?} with {margin} m");
+            assert!(off(&drive, goal) < 0.06, "{goal:?} with {margin} m");
+        }
     }
 }
 
