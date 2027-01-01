@@ -15,11 +15,11 @@ with desktop, emulated and board builds, create a starter project with [From num
 
 ### On a microcontroller
 
-`strapdown`, `brant-flight`, `brant-msgs` and `strapdown-physics` are `no_std` and never allocate. CI builds
+`strapdown`, `brant`, `brant-msgs` and `strapdown-physics` are `no_std` and never allocate. CI builds
 them for this target:
 
 ```bash
-cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
+cargo build -p brant -p brant-msgs --target thumbv7em-none-eabihf
 ```
 
 A firmware has to do three things: turn what the drivers read into `SensorEvent`s, call `step` at a fixed rate, and write
@@ -58,7 +58,7 @@ In `brant fly`, a mission already goes through these bytes, although both sides 
 
 ## Check the result
 
-- `cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf` completes without errors.
+- `cargo build -p brant -p brant-msgs --target thumbv7em-none-eabihf` completes without errors.
 - In a starter project, `just emulate` matches the desktop flight output digit for digit, and `just board` produces the firmware binary (see [From numbers to a board](../vehicle/index.md#6-build-for-the-board)).
 
 ## Limits

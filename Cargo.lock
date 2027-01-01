@@ -234,6 +234,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "brant"
+version = "0.1.0"
+dependencies = [
+ "brant-blocks",
+ "brant-drivers",
+ "brant-examples",
+ "embedded-hal",
+ "image",
+ "libm",
+ "num-traits",
+ "orientate",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
+ "regulate",
+ "rustix",
+ "serde",
+ "serde_json",
+ "strapdown",
+ "strapdown-cli",
+ "strapdown-physics",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "brant-blocks"
 version = "0.1.0"
 dependencies = [
@@ -268,20 +295,14 @@ name = "brant-cli"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "brant",
  "brant-blocks",
  "brant-blocks-syntax",
- "brant-devices",
- "brant-doctor",
  "brant-drivers",
  "brant-examples",
- "brant-flight",
- "brant-logs",
- "brant-map",
  "brant-mavlink",
  "brant-msgs",
- "brant-route",
  "brant-tags",
- "brant-world",
  "clap",
  "embedded-hal",
  "image",
@@ -323,34 +344,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-devices"
-version = "0.1.0"
-dependencies = [
- "brant-drivers",
- "brant-map",
- "brant-world",
- "embedded-hal",
- "num-traits",
- "rand_chacha",
- "rand_core",
- "rand_distr",
- "rustix",
- "strapdown",
- "strapdown-physics",
-]
-
-[[package]]
-name = "brant-doctor"
-version = "0.1.0"
-dependencies = [
- "brant-examples",
- "brant-logs",
- "libm",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "brant-drivers"
 version = "0.1.0"
 dependencies = [
@@ -370,17 +363,13 @@ dependencies = [
 name = "brant-examples"
 version = "0.1.0"
 dependencies = [
+ "brant",
  "brant-blocks",
  "brant-cli",
- "brant-devices",
  "brant-drivers",
- "brant-flight",
- "brant-map",
  "brant-mavlink",
  "brant-msgs",
- "brant-route",
  "brant-tags",
- "brant-world",
  "image",
  "libm",
  "num-traits",
@@ -396,50 +385,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-flight"
-version = "0.1.0"
-dependencies = [
- "brant-blocks",
- "libm",
- "orientate",
- "rand_chacha",
- "rand_core",
- "rand_distr",
- "regulate",
- "strapdown",
- "strapdown-physics",
-]
-
-[[package]]
-name = "brant-logs"
-version = "0.1.0"
-dependencies = [
- "brant-examples",
- "libm",
- "serde",
- "serde_json",
- "strapdown",
- "strapdown-cli",
- "strapdown-physics",
- "thiserror",
-]
-
-[[package]]
-name = "brant-map"
-version = "0.1.0"
-dependencies = [
- "brant-world",
- "libm",
- "strapdown",
- "strapdown-physics",
- "thiserror",
-]
-
-[[package]]
 name = "brant-mavlink"
 version = "0.1.0"
 dependencies = [
- "brant-flight",
+ "brant",
  "brant-msgs",
  "libm",
  "mavlink",
@@ -452,7 +401,7 @@ dependencies = [
 name = "brant-msgs"
 version = "0.1.0"
 dependencies = [
- "brant-flight",
+ "brant",
  "cobs",
  "crc",
  "postcard",
@@ -462,46 +411,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-route"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "brant-world",
- "libm",
- "orientate",
- "strapdown",
- "strapdown-physics",
- "thiserror",
-]
-
-[[package]]
 name = "brant-tags"
 version = "0.1.0"
 dependencies = [
- "brant-devices",
+ "brant",
  "num-traits",
  "strapdown",
  "strapdown-physics",
  "thiserror",
-]
-
-[[package]]
-name = "brant-world"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "image",
- "libm",
- "num-traits",
- "rand_chacha",
- "rand_core",
- "rand_distr",
- "serde",
- "strapdown",
- "strapdown-physics",
- "tempfile",
- "thiserror",
- "toml",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 # Drivers
 
 Connect a sensor or robot base to Brant, or write a new driver. `brant-drivers` turns the bytes of a device into
-measurements, and `brant-devices` has the simulated devices.
+measurements, and `brant::devices` has the simulated devices.
 
 !!! warning "No driver has read a real device yet"
     They are tested on simulated devices that send the same bytes, and on the examples in the manuals.

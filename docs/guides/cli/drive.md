@@ -330,7 +330,7 @@ That is `examples/drive-field.toml`, 360 m with and without `[sensors.gnss]`. Wi
 Copy the built-in office plan, edit walls (`[north, east]` polylines) and the mapping `way`, and pass `--rooms`:
 
 ```bash
-cp crates/brant-world/plans/office.toml my-rooms.toml
+cp crates/brant/plans/office.toml my-rooms.toml
 brant drive --rooms my-rooms.toml --to 7.5,9.5
 ```
 

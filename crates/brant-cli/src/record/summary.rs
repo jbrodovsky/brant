@@ -20,7 +20,7 @@ pub struct RecordSummary {
     pub imu_gaps: u64,
     /// The fixes of the GNSS receiver.
     pub gnss_fixes: u64,
-    /// The measurements while no estimator was running. [`read_events`](brant_logs::read_events) gives them. If there are none and
+    /// The measurements while no estimator was running. [`read_events`](brant::logs::read_events) gives them. If there are none and
     /// no estimator started, there is no log.
     pub raw_measurements: u64,
     /// The measurements that the estimator didn't use. Each fix is two of them, a position and a velocity.

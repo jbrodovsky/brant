@@ -1,9 +1,9 @@
-//! From the types of `strapdown` and `brant-flight` to those of the line, and back.
+//! From the types of `strapdown` and `brant` to those of the line, and back.
 //!
 //! What only the vehicle sends goes one way, but for what the other side needs to [print](crate::display) it.
 
-use brant_flight as autopilot;
-use brant_flight::NavigationFrame;
+use brant as autopilot;
+use brant::NavigationFrame;
 use strapdown::units::degree_per_hour;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
@@ -206,7 +206,7 @@ impl From<autopilot::NoisyImu> for NoisyImu {
 }
 
 impl NoisyImu {
-    /// The same in the words of `brant-flight`, which can print it.
+    /// The same in the words of `brant`, which can print it.
     pub(crate) fn as_autopilot(self) -> autopilot::NoisyImu {
         autopilot::NoisyImu {
             imu: ImuId(self.imu),

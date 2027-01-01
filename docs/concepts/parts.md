@@ -45,7 +45,7 @@ These can run on a microcontroller. They are `no_std` and never allocate:
 
 | Crate | What it does |
 |---|---|
-| `brant-flight` | the autopilot: guidance, control, mixing, the mission and failsafes |
+| `brant` | the autopilot: guidance, control, mixing, the mission and failsafes |
 | `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans |
 | `brant-mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command |
 | `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send |
@@ -56,14 +56,14 @@ These are for a computer with an operating system:
 | Crate | What it does |
 |---|---|
 | `brant-cli` | [the `brant` command](../guides/cli/index.md) |
-| `brant-map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar |
-| `brant-route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map |
-| `brant-world` | [simulated rooms](../learn/rooms/index.md), with a lidar and a robot that carries it |
-| `brant-devices` | simulated devices that send the same bytes as real ones, for testing drivers |
-| `brant-logs` | reads flight logs of PX4, ArduPilot and Brant |
-| `brant-doctor` | finds [what is wrong](../guides/cli/doctor.md) with the navigation in such a log |
+| `brant::map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar |
+| `brant::route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map |
+| `brant::world` | [simulated rooms](../learn/rooms/index.md), with a lidar and a robot that carries it |
+| `brant::devices` | simulated devices that send the same bytes as real ones, for testing drivers |
+| `brant::logs` | reads flight logs of PX4, ArduPilot and Brant |
+| `brant::doctor` | finds [what is wrong](../guides/cli/doctor.md) with the navigation in such a log |
 
-You don't need all of it. `brant-blocks`, `brant-map` and `brant-drivers` work without the autopilot, for example.
+You don't need all of it. `brant-blocks`, `brant::map` and `brant-drivers` work without the autopilot, for example.
 
 ## Limits
 

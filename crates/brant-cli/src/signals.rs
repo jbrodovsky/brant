@@ -11,8 +11,8 @@
 mod of_config;
 mod value;
 
-use brant_flight::ControlLoop;
-use brant_flight::brant_blocks::{Drawing, NodeKind};
+use brant::ControlLoop;
+use brant::brant_blocks::{Drawing, NodeKind};
 pub use of_config::{LoopsError, loops_of};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -170,7 +170,7 @@ impl SignalRecorder {
     }
 
     /// The records for a step at the time `now`. `look` goes through the control loops of the vehicle, as
-    /// [`Commander::each_loop`](brant_flight::Commander::each_loop) does.
+    /// [`Commander::each_loop`](brant::Commander::each_loop) does.
     pub(crate) fn step(&mut self, now: Micros, look: impl Fn(&mut dyn FnMut(ControlLoop<'_>))) -> Vec<LogItem> {
         let mut items = Vec::new();
         let due = self.due.unwrap_or_else(|| {
@@ -233,9 +233,9 @@ fn fields(loops: Value) -> Map<String, Value> {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::ControlLoop;
-    use brant_flight::brant_blocks::elements::Limit;
-    use brant_flight::brant_blocks::{Block, diagram};
+    use brant::ControlLoop;
+    use brant::brant_blocks::elements::Limit;
+    use brant::brant_blocks::{Block, diagram};
     use serde_json::{Value, json};
     use strapdown::Micros;
     use strapdown_cli::log::LogItem;

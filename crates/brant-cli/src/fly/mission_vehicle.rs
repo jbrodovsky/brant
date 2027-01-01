@@ -1,7 +1,7 @@
 //! What a mission needs of a vehicle: one that flies as well as a boat.
 
-use brant_flight::{ControlFault, FromPath, LostLimits, Manoeuvres, MotionLaw, PathLaws, Vehicle, lost_limits};
-use brant_world::Body;
+use brant::world::Body;
+use brant::{ControlFault, FromPath, LostLimits, Manoeuvres, MotionLaw, PathLaws, Vehicle, lost_limits};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::{Micros, NavError, Plant, SensorSource};
 use strapdown_physics::{AirRelative, Airframe, BodyState, Incline, Simulator, Touchdown};

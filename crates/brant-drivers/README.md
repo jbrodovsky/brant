@@ -4,7 +4,7 @@ Turns the bytes of a device into plain measurements, each with the time when it 
 
 | Device | Module | Tried on a real one |
 |---|---|---|
-| LD19 and LD06, 2D lidars | `ld19` | **no**, only on a [simulated one](../brant-devices/README.md) and on the example in its manual |
+| LD19 and LD06, 2D lidars | `ld19` | **no**, only on a [simulated one](../brant/src/devices/README.md) and on the example in its manual |
 | RPLIDAR C1 and S1, 2D lidars | `rplidar` | **no**, only on a simulated C1 |
 | u-blox M9, M10 and F9, GNSS receivers | `u_blox`, with the feature `u-blox` | **no**, only on a simulated one |
 | ICM-42688-P, IMU chip on SPI | `icm42688` | **no**, only on a simulated one |

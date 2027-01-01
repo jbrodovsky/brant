@@ -101,7 +101,7 @@ Status lines report alignment progress and live navigation:
 
 The output folder contains `flight.mcap`, `drive.mcap` or `sail.mcap`, according to the vehicle command. The recorder
 logs raw measurements before alignment. Use [`brant doctor check`](../cli/doctor.md#check-a-flight-log) to inspect the log,
-or `brant_logs::read_events` to read the events in Rust. If a sensor disconnects, the recorder reports the fault and
+or `brant::logs::read_events` to read the events in Rust. If a sensor disconnects, the recorder reports the fault and
 reinitializes the sensor when it returns. If the estimator fails, stand still for another 10 s, or speed up and turn, to start a new run.
 
 Replay a hardware capture that has no motion capture in it with `fly` or `sail`, using matching estimator settings. For the default hardware

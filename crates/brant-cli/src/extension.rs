@@ -72,14 +72,14 @@ mod blocks;
 use std::error::Error;
 use std::fmt;
 
-use brant_world::Scan;
+use brant::world::Scan;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use strapdown::{Micros, NavSolution, SensorEvent, TangentPlane};
 use strapdown_physics::BodyState;
 
 pub use blocks::BlockKind;
-pub use brant_flight::{PositionSource, SourceRanking};
+pub use brant::{PositionSource, SourceRanking};
 pub use strapdown_cli::replay::OwnBlock;
 pub use toml::Table;
 
@@ -192,7 +192,7 @@ pub struct Step<'a> {
     pub solution: Option<&'a NavSolution>,
     /// Put an order here, and the autopilot trusts its sources of positions in that order from this step on. A monitor that finds out
     /// that a receiver is wrong can leave GNSS out with [`SourceRanking::only`], and take it back in later.
-    /// [The ranking](brant_flight::ranking) says what follows from an order.
+    /// [The ranking](brant::ranking) says what follows from an order.
     ///
     /// - **An order lasts**, for this flight and those after it, until another one. So give it once, and take it back with
     ///   [`SourceRanking::default`]. The same order again changes nothing.

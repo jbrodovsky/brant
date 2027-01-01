@@ -2,7 +2,7 @@
 //!
 //! Linux sends a [`ToVehicle`], and the vehicle sends a [`FromVehicle`]. Nothing else exists.
 //!
-//! These types are only what goes over the line. They are separate from those of `strapdown` and `brant-flight`,
+//! These types are only what goes over the line. They are separate from those of `strapdown` and `brant`,
 //! so that a change there doesn't change the line, and conversions lead from one to the other. The unit of a number
 //! is in its name. **All times are those of the vehicle's clock**, in microseconds.
 //!
@@ -69,7 +69,7 @@ pub enum FromVehicle {
 
 // ---- Requests ----
 
-/// What Linux can ask for. The table in `brant_flight::mode` says when the vehicle does it.
+/// What Linux can ask for. The table in `brant::mode` says when the vehicle does it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Request {
     /// Arm, and fly the mission as soon as the navigation can be trusted.
@@ -186,7 +186,7 @@ pub struct MissionAnswer {
 pub enum MissionRefusal {
     /// All items are there, but they don't have the checksum that came with them. They have to be sent again.
     WrongChecksum,
-    /// No vehicle can fly this. `brant_flight::Mission::new` says why, and Linux can ask it too.
+    /// No vehicle can fly this. `brant::Mission::new` says why, and Linux can ask it too.
     Invalid {
         /// The number of the item that is wrong. `None` if it is the mission as a whole.
         item: Option<u8>,
@@ -710,7 +710,7 @@ pub enum Place {
 
 /// How a person wants the vehicle to move, seen from the vehicle: along its nose, to its right and up, whatever its bank.
 ///
-/// Each vehicle does what it can of it, and moves no faster than on its missions. `brant_flight::stick` has the rest.
+/// Each vehicle does what it can of it, and moves no faster than on its missions. `brant::stick` has the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Stick {
     /// How fast to go where the nose points, negative backwards. For a fixed-wing, this is the airspeed, and zero is that of its
@@ -726,7 +726,7 @@ pub struct Stick {
 
 // ---- From outside ----
 
-/// A position, a velocity or a heading from a source outside of the autopilot. `brant_flight::outside` says what the vehicle does
+/// A position, a velocity or a heading from a source outside of the autopilot. `brant::outside` says what the vehicle does
 /// with it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct OutsideFix {

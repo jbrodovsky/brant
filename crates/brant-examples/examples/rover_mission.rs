@@ -4,16 +4,16 @@ use std::error::Error;
 use std::io::{Write, stdout};
 use std::iter;
 
-use brant_examples::figure::{Color, Corner, Figure};
-use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
-use brant_examples::x500::{Navigation, magnetic_field, navigation_config, navigation_from, plane, sensor_errors};
-use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::{
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::{
     Armed, Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
     DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Fences, Geofence, LostLimits, Mission, MissionItem,
     NavigationFrame, OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
 };
+use brant_examples::figure::{Color, Corner, Figure};
+use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
+use brant_examples::x500::{Navigation, magnetic_field, navigation_config, navigation_from, plane, sensor_errors};
+use brant_examples::{ExampleResult, wants_figure};
 use strapdown::uom::si::f64::{AngularVelocity, Time};
 use strapdown::uom::si::{angular_velocity, length, time};
 use strapdown::{

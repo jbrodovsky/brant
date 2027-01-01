@@ -5,9 +5,9 @@
 
 use std::num::NonZeroUsize;
 
+use brant::{CommanderStatus, Fences, Geofence, Mission, MissionItem, Place, Refusal, Request};
 use brant_examples::fleet::{Vehicle, advance};
 use brant_examples::setup::{meters, place};
-use brant_flight::{CommanderStatus, Fences, Geofence, Mission, MissionItem, Place, Refusal, Request};
 
 /// 20 s to find out where they are.
 const UNTIL_READY: usize = 5_000;

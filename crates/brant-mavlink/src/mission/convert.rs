@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use brant_flight::{MOST_ITEMS, Mission, MissionItem};
+use brant::{MOST_ITEMS, Mission, MissionItem};
 use brant_msgs::message::Place;
 use mavlink::dialects::common::{MavCmd, MavFrame, MavMissionResult};
 use strapdown::nalgebra::{Vector2, Vector3};
@@ -16,7 +16,7 @@ use strapdown::{NavError, TangentPlane};
 use super::{Item, Items};
 use crate::settings::Origin;
 
-/// Two places that are closer than this are one, in metres. `brant-flight` flies no shorter way.
+/// Two places that are closer than this are one, in metres. `brant` flies no shorter way.
 const SAME_PLACE: f64 = 1.0;
 /// The same for the start of a vehicle in a local frame.
 const SAME_PLACE_IN_A_ROOM: f64 = 0.1;

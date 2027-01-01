@@ -40,7 +40,7 @@ use crate::states;
 use crate::study::StudyConfig;
 use crate::tags::{self, LOCATION_HEADS};
 use crate::timing::{self, Timing};
-use brant_doctor::{Severity, report};
+use brant::doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1552,9 +1552,9 @@ fn guide(output: Option<&Path>) -> Result<String, Box<dyn Error>> {
 /// Turns the `log` into what the name of the `output` says, and tells what was written.
 fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<String, Box<dyn Error>> {
     match output.extension().and_then(OsStr::to_str) {
-        Some("mcap") => Ok(brant_logs::convert(log, output, gnss_delay)?.to_string()),
+        Some("mcap") => Ok(brant::logs::convert(log, output, gnss_delay)?.to_string()),
         Some("parquet") if gnss_delay.is_some() => Err("--gnss-delay-s is only for a .mcap file".into()),
-        Some("parquet") => Ok(brant_logs::export(log, output)?.to_string()),
+        Some("parquet") => Ok(brant::logs::export(log, output)?.to_string()),
         _ => Err(format!("{}: the output has to end in .mcap or .parquet", output.display()).into()),
     }
 }

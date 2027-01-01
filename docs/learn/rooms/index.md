@@ -1,6 +1,6 @@
 # Rooms and a lidar
 
-A robot that maps a building needs something to see. `brant-world` has rooms, seen from above, and a small robot on two wheels whose
+A robot that maps a building needs something to see. `brant::world` has rooms, seen from above, and a small robot on two wheels whose
 2D lidar looks at their walls. In this exercise you drive the simulated robot through an office and inspect the lidar scans it produces.
 
 ## Before you start
@@ -18,7 +18,7 @@ Drive the simulated robot along a plan's waypoints:
 --8<-- "crates/brant-examples/examples/rooms.rs:drive"
 ```
 
-Four floor plans come with `brant-world`. Each has a `way` that shows a robot all of it:
+Four floor plans come with `brant::world`. Each has a `way` that shows a robot all of it:
 
 | Plan | What it is good for |
 |---|---|
@@ -30,7 +30,7 @@ Four floor plans come with `brant-world`. Each has a `way` that shows a robot al
 `FloorPlan::load` reads your own from a TOML file with the corners of the walls, in metres north and east of a point of your choice:
 
 ```toml
---8<-- "crates/brant-world/plans/corridor.toml"
+--8<-- "crates/brant/plans/corridor.toml"
 ```
 
 To use a real lidar, see [Drivers](../../guides/extending/drivers.md).
@@ -91,5 +91,5 @@ turns, the end of the scan is several degrees off.
 
 - [Maps](maps.md): turn scans with known poses into an occupancy grid.
 - [Drive](../../guides/cli/drive.md): run mapping and goal-driving from the command line.
-- [Drivers](../../guides/extending/drivers.md): connect a real lidar instead of `brant-world`.
-- [How the parts fit](../../concepts/parts.md): see how `brant-world`, `brant-map` and `brant-route` relate.
+- [Drivers](../../guides/extending/drivers.md): connect a real lidar instead of `brant::world`.
+- [How the parts fit](../../concepts/parts.md): see how `brant::world`, `brant::map` and `brant::route` relate.

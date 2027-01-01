@@ -1,7 +1,7 @@
 //! What finds the robot by its lidar: the map that it makes, or one that it has already.
 
-use brant_map::{LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid};
-use brant_world::{GnssReceiver, position};
+use brant::map::{LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid};
+use brant::world::{GnssReceiver, position};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
@@ -322,7 +322,7 @@ impl Fixes {
 #[cfg(test)]
 mod tests {
     use super::Fixes;
-    use brant_map::Located;
+    use brant::map::Located;
     use strapdown::nalgebra::Matrix3;
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length::meter;

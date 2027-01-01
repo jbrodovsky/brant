@@ -1,6 +1,6 @@
 //! What makes the estimator of a flight wrong, and flights in which only a part of that does.
 
-use brant_world::{LidarConfig, MotionSensors};
+use brant::world::{LidarConfig, MotionSensors};
 use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
 use strapdown_physics::{GnssErrors, ImuErrors, OdometryErrors, SensorErrors};

@@ -4,21 +4,21 @@ use std::cell::RefCell;
 use std::fs;
 use std::io::{Write, stdout};
 
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::regulate::geometric::{AttitudeReference, AttitudeState, attitude_error};
+use brant::regulate::limits::Saturation;
+use brant::regulate::pid::{Gains, Pid};
+use brant::regulate::{ControlError, Controller};
+use brant::{
+    AttitudeLaw, Autopilot, AutopilotConfig, FixedWing, Leg, Multirotor, OutsideLimits, PathFollower, PidAttitude,
+    torque_limits, x500,
+};
 use brant_blocks::control::Inhibited;
 use brant_blocks::{Atomic, Block, diagram};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::meters_per_second;
 use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState, attitude_error};
-use brant_flight::regulate::limits::Saturation;
-use brant_flight::regulate::pid::{Gains, Pid};
-use brant_flight::regulate::{ControlError, Controller};
-use brant_flight::{
-    AttitudeLaw, Autopilot, AutopilotConfig, FixedWing, Leg, Multirotor, OutsideLimits, PathFollower, PidAttitude,
-    torque_limits, x500,
-};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::length;
 use strapdown::{Body, Micros, Plant, SensorSource, TorqueVector, Vec3};

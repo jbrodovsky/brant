@@ -4,15 +4,15 @@ use std::error::Error;
 use std::io::{Write, stdout};
 use std::iter;
 
+use brant::orientate::vehicle::path::IntegralLineOfSight;
+use brant::{
+    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, NavigationFrame, OutsideLimits,
+    PathFollower, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, Request, otter,
+};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::{meters, place, start_sigmas};
 use brant_examples::x500::{Navigation, magnetic_field, navigation_config, navigation_from, plane, sensor_errors};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::orientate::vehicle::path::IntegralLineOfSight;
-use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, NavigationFrame, OutsideLimits,
-    PathFollower, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, Request, otter,
-};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Time};
 use strapdown::uom::si::{length, time, velocity};

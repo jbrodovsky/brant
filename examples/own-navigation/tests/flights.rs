@@ -1,8 +1,8 @@
 //! Either kind of navigation has to arm, fly and notice what it lacks, as Brant's own does.
 
 use brant_examples::x500::navigation_config;
-use brant_flight::strapdown::{Micros, NavError, NavQuantity, StartState};
-use brant_flight::{Failsafe, Mode};
+use brant::strapdown::{Micros, NavError, NavQuantity, StartState};
+use brant::{Failsafe, Mode};
 use own_navigation::beacons::{Radio, WithBeacons};
 use own_navigation::flight::{Flight, Losses, fly};
 use own_navigation::observer::Observer;

@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use brant::{Failsafe, Mode};
 use brant_cli::config::{
     ArmingConfig, BaroConfig, BiasBlock, BlockRole, ControllerConfig, CurrentConfig, Date, EstimatorConfig,
     EstimatorKind, FailsafeConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig,
@@ -14,7 +15,6 @@ use brant_cli::config::{
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
-use brant_flight::{Failsafe, Mode};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown_cli::log::{FlightTruth, LogItem, LogReader};

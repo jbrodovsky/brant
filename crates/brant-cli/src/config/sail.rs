@@ -446,7 +446,7 @@ pub enum SailSource {
         /// Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation.
         start: Option<StartConfig>,
         /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
-        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        /// [`Surroundings`](brant::world::Surroundings). The path is relative to the folder in which the program runs.
         ///
         /// The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are
         /// what it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::io::{Write, stdout};
 use std::rc::Rc;
 
-use brant_devices::{ImuBus, ImuMotion};
+use brant::devices::{ImuBus, ImuMotion};
 use brant_drivers::icm42688::{Direction, Icm42688, SampleRate, mounting};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
@@ -17,7 +17,7 @@ const TURN_RATE: f64 = 93.75;
 
 fn main() -> ExampleResult {
     // The clock of this chip runs 1 % too fast.
-    let chip = Rc::new(RefCell::new(brant_devices::Icm42688::new(0.01)));
+    let chip = Rc::new(RefCell::new(brant::devices::Icm42688::new(0.01)));
     let turning = ImuMotion {
         // In the axes of the chip, z is up.
         turn_rate: Vector3::new(0.0, 0.0, -TURN_RATE.to_radians()),

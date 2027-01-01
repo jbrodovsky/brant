@@ -1,6 +1,6 @@
-//! From the types of `strapdown` and `brant-flight` to those of the line, and back.
+//! From the types of `strapdown` and `brant` to those of the line, and back.
 
-use brant_flight::{ControlFault, Failsafe, GnssUse, Mode, NavigationFrame, Obstacle, PositionSource, Refusal, Status};
+use brant::{ControlFault, Failsafe, GnssUse, Mode, NavigationFrame, Obstacle, PositionSource, Refusal, Status};
 use brant_msgs::message;
 use strapdown::units::degree_per_hour;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
@@ -113,7 +113,7 @@ fn what_an_alignment_lacks_reads_the_same_on_the_other_side() {
 #[test]
 fn requests_come_back_as_they_were() {
     for request in samples::REQUESTS {
-        let there = brant_flight::Request::from(request);
+        let there = brant::Request::from(request);
         assert_eq!(format!("{there:?}"), format!("{request:?}"));
         assert_eq!(message::Request::from(there), request);
     }
@@ -181,12 +181,9 @@ fn a_fault_goes_as_its_kind() {
     let faults = [
         (ControlFault::Path("there is no leg to follow"), message::Fault::Path),
         (NavError::NearEarthCentre.into(), message::Fault::Navigation),
+        (brant::regulate::ControlError::NonFinite.into(), message::Fault::Control),
         (
-            brant_flight::regulate::ControlError::NonFinite.into(),
-            message::Fault::Control,
-        ),
-        (
-            brant_flight::orientate::GuidanceError::NonFinite.into(),
+            brant::orientate::GuidanceError::NonFinite.into(),
             message::Fault::Guidance,
         ),
         (ControlFault::AirspeedMissing, message::Fault::AirspeedMissing),

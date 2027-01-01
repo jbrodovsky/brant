@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use brant_flight::{NavigationFrame, PathSetpoint};
+use brant::{NavigationFrame, PathSetpoint};
 use brant_msgs::message::{OutsideStatus, Status};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
@@ -387,7 +387,7 @@ impl Recorder {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::{FixedWingActuators, PathPoint};
+    use brant::{FixedWingActuators, PathPoint};
     use brant_msgs::message::{Armed, CommanderStatus, Doubts, Failures, Manoeuvre, Mode, Stage};
     use strapdown::uom::si::angular_velocity;
     use strapdown::uom::si::f64::AngularVelocity;

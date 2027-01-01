@@ -1,9 +1,9 @@
 //! What the sections `[route]`, `[mapping]`, `[localization]` and `[manoeuvres]` say, as the settings of the crates that do it.
 
-use brant_flight::DifferentialRobotManoeuvres;
-use brant_map::{GridConfig, LocalizerConfig, MapperConfig, ScanOdometryConfig};
-use brant_route::{GuideConfig, Unseen};
-use brant_world::LidarRobot;
+use brant::DifferentialRobotManoeuvres;
+use brant::map::{GridConfig, LocalizerConfig, MapperConfig, ScanOdometryConfig};
+use brant::route::{GuideConfig, Unseen};
+use brant::world::LidarRobot;
 use strapdown::NavError;
 use strapdown::uom::si::acceleration::meter_per_second_squared;
 use strapdown::uom::si::angle::degree;
@@ -165,9 +165,9 @@ pub(super) fn to_manoeuvres(config: &ManoeuvresConfig) -> DifferentialRobotManoe
 
 #[cfg(test)]
 mod tests {
-    use brant_map::{LocalizerConfig, MapperConfig};
-    use brant_route::GuideConfig;
-    use brant_world::LidarRobot;
+    use brant::map::{LocalizerConfig, MapperConfig};
+    use brant::route::GuideConfig;
+    use brant::world::LidarRobot;
 
     use super::{guide, localizer, manoeuvres, mapper};
     use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig};

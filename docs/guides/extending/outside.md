@@ -6,7 +6,7 @@ Supply positions, velocities or headings to the autopilot from a source other th
 
 ## Before you start
 
-You need a source checkout of Brant with Rust installed to run the Cargo examples below, or a vehicle using `brant-flight`. Know the measurement timestamp on the vehicle's clock and the uncertainty of your source. Read [Position sources and ranking](../../concepts/position-sources.md) to understand how ranking and message checks work.
+You need a source checkout of Brant with Rust installed to run the Cargo examples below, or a vehicle using `brant`. Know the measurement timestamp on the vehicle's clock and the uncertainty of your source. Read [Position sources and ranking](../../concepts/position-sources.md) to understand how ranking and message checks work.
 
 ## Steps
 
@@ -52,7 +52,7 @@ a flat lidar, let its deviation along down be infinite. A program that speaks MA
 Tell the commander which source you trust most, which comes next and so on:
 
 ```rust
-use brant_flight::{PositionSource, SourceRanking};
+use brant::{PositionSource, SourceRanking};
 
 const MOTION_CAPTURE: PositionSource = PositionSource::Outside(SourceId(1));
 
@@ -148,7 +148,7 @@ There are two ways to start, and the frame of your navigation decides which one 
 A robot on a floor starts where you say, without an IMU:
 
 ```rust
-use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose};
+use brant::{LocalAlignment, LocalAlignmentConfig, LocalPose};
 
 let at_the_origin = LocalAlignment::new(LocalAlignmentConfig::planar(LocalPose::default()))?;
 ```

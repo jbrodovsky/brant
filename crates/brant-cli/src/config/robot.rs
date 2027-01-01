@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 /// How a robot plans its way on the map, and how it drives along it.
 ///
-/// It is what a [`GuideConfig`](brant_route::GuideConfig) has, for a robot of the shape that it has here.
+/// It is what a [`GuideConfig`](brant::route::GuideConfig) has, for a robot of the shape that it has here.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DriveRouteConfig {
@@ -100,7 +100,7 @@ impl Default for DriveRouteConfig {
 
 /// How a robot makes a map with its lidar.
 ///
-/// It is what a [`MapperConfig`](brant_map::MapperConfig) has. It also counts for the replay of a drive.
+/// It is what a [`MapperConfig`](brant::map::MapperConfig) has. It also counts for the replay of a drive.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MappingConfig {
@@ -149,7 +149,7 @@ impl Default for MappingConfig {
 
 /// How a robot finds itself on a map that it has: the one of `[map]`, or its own once that stays as it is.
 ///
-/// It is what a [`LocalizerConfig`](brant_map::LocalizerConfig) has.
+/// It is what a [`LocalizerConfig`](brant::map::LocalizerConfig) has.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LocalizationConfig {
@@ -181,7 +181,7 @@ impl Default for LocalizationConfig {
 
 /// How the autopilot of a robot drives a mission, and when it takes the robot to stand still.
 ///
-/// It is what [`DifferentialRobotManoeuvres`](brant_flight::DifferentialRobotManoeuvres) has. The first three only count with `[mavlink]`: on the
+/// It is what [`DifferentialRobotManoeuvres`](brant::DifferentialRobotManoeuvres) has. The first three only count with `[mavlink]`: on the
 /// way to a `[[goal]]`, `[route]` says how the robot drives.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -339,7 +339,7 @@ Give the replay a folder of its own: in that of the flight, its `track.svg` woul
 
 A flight can also be made in code, with `brant_cli::config::FlightConfig` and `brant_cli::fly`. To fly with a
 part of one's own, put an autopilot together from the parts of
-[`brant-flight`](../brant-flight/) instead.
+[`brant`](../brant/) instead.
 
 ### Flying from a ground station
 
@@ -494,7 +494,7 @@ The log of a drive has the same format. `/odometry` has what the wheels measured
 alone, or `/solution/motion` by other sensors in their place, `/solution/autopilot` where its navigation has it by all of them and the map, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
 A [hardware recording](../../docs/guides/vehicle/hardware.md) has what the sensors measured while no estimator was
-running in `/extra/raw`. Read those events with `brant_logs::read_events`.
+running in `/extra/raw`. Read those events with `brant::logs::read_events`.
 
 ## License
 

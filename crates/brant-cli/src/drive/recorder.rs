@@ -3,7 +3,7 @@
 use std::fs::{self, File};
 use std::io::Write as _;
 
-use brant_world::MotionSensors;
+use brant::world::MotionSensors;
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::length::meter;

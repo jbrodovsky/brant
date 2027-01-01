@@ -34,7 +34,7 @@ one group of flights:
 
 ```bash
 cargo test --release -p brant-msgs
-cargo test --release -p brant-flight --test closed_loop on_wheels
+cargo test --release -p brant --test closed_loop on_wheels
 ```
 
 `just` alone lists all recipes.

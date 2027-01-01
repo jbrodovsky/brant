@@ -57,7 +57,7 @@ mod world;
 
 use std::mem;
 
-use brant_flight::{Autopilot, AutopilotConfig, NavigationFrame, Output, PathFollower};
+use brant::{Autopilot, AutopilotConfig, NavigationFrame, Output, PathFollower};
 use brant_msgs::message::OutsideStatus;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{time, velocity};
@@ -77,7 +77,7 @@ use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
 use crate::signals::SignalRecorder;
-use brant_world::Surroundings;
+use brant::world::Surroundings;
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;

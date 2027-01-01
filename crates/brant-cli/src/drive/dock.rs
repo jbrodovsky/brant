@@ -1,7 +1,7 @@
 //! Drives onto a dock, once all else is done.
 
-use brant_route::{DockConfig as DockingConfig, DockProgress, DockShape, DockWay, Docking};
-use brant_world::{FloorPlan, Wall, position};
+use brant::route::{DockConfig as DockingConfig, DockProgress, DockShape, DockWay, Docking};
+use brant::world::{FloorPlan, Wall, position};
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{Angle, Length};

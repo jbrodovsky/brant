@@ -5,13 +5,13 @@ use std::iter;
 
 use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
 use brant_examples::x500::{SAMPLE, World, navigation_config, position, standing};
-use brant_flight::strapdown::uom::si::f64::AngularVelocity;
-use brant_flight::strapdown::uom::si::length;
-use brant_flight::strapdown::{
+use brant::strapdown::uom::si::f64::AngularVelocity;
+use brant::strapdown::uom::si::length;
+use brant::strapdown::{
     Alignment, AlignmentConfig, BiasSigmas, Ecef, Estimator, HealthLimits, Micros, NavError, Plant, Position,
     SensorSample, SensorSource, StartState, Vec3,
 };
-use brant_flight::{
+use brant::{
     Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Mission, MissionItem, Mode, Multirotor,
     MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Request, lost_limits, x500,
 };

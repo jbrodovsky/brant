@@ -1,6 +1,6 @@
 //! Brings a mission over from a ground station, item by item. The vehicle's side asks for each.
 
-use brant_flight::MOST_ITEMS;
+use brant::MOST_ITEMS;
 use mavlink::dialects::common::MISSION_ITEM_INT_DATA;
 use strapdown::Micros;
 

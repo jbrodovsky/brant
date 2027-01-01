@@ -8,7 +8,7 @@ use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use brant_flight::{
+use brant::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Geofence, GeofenceError,
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
     PathFollower, Stage,

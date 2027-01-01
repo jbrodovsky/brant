@@ -2,7 +2,7 @@
 
 use std::ops::RangeInclusive;
 
-use brant_flight::{ControlFault, Vehicle};
+use brant::{ControlFault, Vehicle};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::velocity;

@@ -4,13 +4,13 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
-#[path = "../../../brant-flight/tests/commander/bench.rs"]
+#[path = "../../../brant/tests/commander/bench.rs"]
 mod bench;
 mod in_a_room;
-#[path = "../../../brant-flight/tests/commander/stand_in.rs"]
+#[path = "../../../brant/tests/commander/stand_in.rs"]
 mod stand_in;
 
-use brant_flight::{Mission, Mode, NavigationFrame};
+use brant::{Mission, Mode, NavigationFrame};
 use brant_msgs::message::{
     Aid, CommanderStatus, Failsafe, Fault, GnssUse, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle,
     OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place, PositionSource, Refusal, Request,

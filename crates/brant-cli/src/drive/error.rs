@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use brant_flight::{ControlFault, Refusal};
-use brant_map::MapError;
-use brant_route::RouteError;
-use brant_world::WorldError;
+use brant::map::MapError;
+use brant::route::RouteError;
+use brant::world::WorldError;
+use brant::{ControlFault, Refusal};
 use strapdown::NavError;
 use strapdown::nalgebra::Vector2;
 use strapdown_cli::files::FileError;

@@ -1,6 +1,6 @@
 //! A mission in a frame that is nowhere on the Earth: where the vehicle waits, how it navigates, and what it dares to do there.
 
-use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose, LostLimits};
+use brant::{LocalAlignment, LocalAlignmentConfig, LocalPose, LostLimits};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length};
 use strapdown::{
@@ -258,7 +258,7 @@ impl LocalNavigation {
     /// The navigation of a vehicle on the water, from `start`.
     pub(super) fn on_water(start: &StartState) -> Result<PlanarNavigator, NavError> {
         let plane = TangentPlane::local();
-        PlanarNavigator::new(brant_flight::otter::planar_config(plane), start_on(&plane, start))
+        PlanarNavigator::new(brant::otter::planar_config(plane), start_on(&plane, start))
     }
 
     /// The same of one in the air, whose IMU has this `noise`.

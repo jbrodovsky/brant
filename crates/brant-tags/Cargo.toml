@@ -18,7 +18,8 @@ strapdown.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-brant-devices.workspace = true
+# A path alone, because `brant` is tested with this crate's siblings.
+brant = { path = "../brant", features = ["devices"] }
 strapdown-physics.workspace = true
 
 [lints]

@@ -1,8 +1,8 @@
 //! What a vehicle can just fly is flown well, and what it can't is refused.
 
+use brant::{FixedWing, Multirotor, Vehicle, aerosonde, x500};
 use brant_cli::config::{FlightConfig, FlightSource, LegConfig, OrbitDirection, VehicleKind, WindConfig};
 use brant_cli::fly::{self, FlightError, FlightSummary};
-use brant_flight::{FixedWing, Multirotor, Vehicle, aerosonde, x500};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
 

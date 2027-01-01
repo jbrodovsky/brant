@@ -17,22 +17,16 @@ publish = false
 rust-version = "1.100"
 
 [workspace.dependencies]
+brant = { path = "crates/brant" }
 brant-blocks = { path = "crates/brant-blocks" }
 brant-blocks-macros = { path = "crates/brant-blocks-macros" }
 brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
 brant-cli = { path = "crates/brant-cli" }
-brant-devices = { path = "crates/brant-devices" }
-brant-doctor = { path = "crates/brant-doctor" }
 brant-drivers = { path = "crates/brant-drivers" }
 brant-examples = { path = "crates/brant-examples" }
-brant-flight = { path = "crates/brant-flight" }
-brant-logs = { path = "crates/brant-logs" }
-brant-map = { path = "crates/brant-map" }
 brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }
-brant-route = { path = "crates/brant-route" }
 brant-tags = { path = "crates/brant-tags" }
-brant-world = { path = "crates/brant-world" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }
 # Marks where a message on the serial line begins and ends. `postcard` uses the same version of it.

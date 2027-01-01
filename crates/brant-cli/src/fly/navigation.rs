@@ -1,6 +1,6 @@
 //! The estimator of a flight: one for each IMU, and the choice between them if there are several.
 
-use brant_flight::{LocalAlignment, OutsideLimits};
+use brant::{LocalAlignment, OutsideLimits};
 use strapdown::uom::si::f64::Length;
 use strapdown::{
     Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, LocalNavigator,

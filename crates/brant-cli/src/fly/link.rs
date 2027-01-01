@@ -4,7 +4,7 @@
 //! and has the vehicle armed when that is ready. In its place, a [`GroundStation`] can bring what a person wants. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
-use brant_flight::{CommanderStatus, Mission};
+use brant::{CommanderStatus, Mission};
 use brant_msgs::message::{self, Doubts, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status};
 use brant_msgs::vehicle_end::Decides;
 use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
@@ -307,7 +307,7 @@ fn waits_for_its_launch(armed: &message::Armed) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::{
+    use brant::{
         Disarmed, MissionItem, NavigationFrame, PositionSource, Refusal as Refused, Request as Requested, StickInput,
     };
     use brant_msgs::message::{MissionAnswer, Obstacle};

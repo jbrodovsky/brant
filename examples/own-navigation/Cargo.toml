@@ -20,7 +20,7 @@ doctest = false
 [dependencies]
 # In a repository of your own, write `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`. strapdown comes
 # from here too, so that there is one copy of its types.
-brant-flight = { path = "../../crates/brant-flight" }
+brant = { path = "../../crates/brant" }
 # Only for the simulated vehicle.
 brant-examples = { path = "../../crates/brant-examples" }
 rand_chacha = { version = "0.10", default-features = false }

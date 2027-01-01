@@ -1,6 +1,6 @@
 # Room routing
 
-How `brant-route` plans a global route across a room map and chooses deterministic wheel speeds on every lidar scan.
+How `brant::route` plans a global route across a room map and chooses deterministic wheel speeds on every lidar scan.
 
 ## Explanation
 

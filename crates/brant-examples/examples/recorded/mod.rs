@@ -7,7 +7,7 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use brant_flight::NavigationFrame;
+use brant::NavigationFrame;
 use brant_mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA};
 use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader};
 use brant_mavlink::{Adapter, OdometrySettings, Output, Reader, Settings, VehicleKind};

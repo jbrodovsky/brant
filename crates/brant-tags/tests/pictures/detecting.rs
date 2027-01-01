@@ -1,7 +1,7 @@
 //! Which tags are found, and where in the picture.
 
 use crate::scene::{LENS, SMALL, Scene, Truth, ahead, degrees, on_the_wall, turn};
-use brant_devices::{PRINTED_TAGS, TagCameraConfig};
+use brant::devices::{PRINTED_TAGS, TagCameraConfig};
 use strapdown::nalgebra::Vector2;
 
 #[test]

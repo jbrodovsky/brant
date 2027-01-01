@@ -1,8 +1,8 @@
 //! An x500 on the floor of a room. A lidar that scans level tells it over the line where it is, and nothing shows its height.
 
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::regulate::geometric::AttitudeController;
-use brant_flight::{
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::regulate::geometric::AttitudeController;
+use brant::{
     Commander, CommanderConfig, CommanderStatus, Disarmed, LocalAlignment, LocalAlignmentConfig, LocalPose, Mission,
     MissionItem, Multirotor, MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, PositionSource, Request,
     indoor_health_limits, indoor_lost_limits, x500,

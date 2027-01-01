@@ -2,8 +2,8 @@
 
 use std::fmt::Write as _;
 
-use brant_map::{Cell, OccupancyGrid};
-use brant_route::{Lane, Rule, Traffic, Zone};
+use brant::map::{Cell, OccupancyGrid};
+use brant::route::{Lane, Rule, Traffic, Zone};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::length::meter;
 

@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::Path;
 
-use brant_logs::raw_item;
+use brant::logs::raw_item;
 use strapdown::{
     Aligner, Estimator, MeasurementReport, Micros, NavError, NavSolution, NotAligned, Outcome, SelfAlignment,
     SensorEvent,

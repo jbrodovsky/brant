@@ -460,13 +460,13 @@ pub enum DriveSource {
         /// Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.
         /// Unit: none (dimensionless or a table). Default: required.
         seed: u64,
-        /// The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the
-        /// program runs. `None` is the [office](brant_world::FloorPlan::office) that comes with it.
+        /// The [floor plan](brant::world::FloorPlan) of the rooms. The path is relative to the folder in which the
+        /// program runs. `None` is the [office](brant::world::FloorPlan::office) that comes with it.
         #[serde(default)]
         /// Unit: path. Default: omitted; see the description for its effect.
         rooms: Option<PathBuf>,
         /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
-        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        /// [`Surroundings`](brant::world::Surroundings). The path is relative to the folder in which the program runs.
         ///
         /// Places are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height,
         /// 17 cm, and the robot touches all that is lower than 19 cm. The hills and the water mean nothing here.
@@ -524,7 +524,7 @@ pub struct RobotConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RobotKind {
-    /// A small round robot with two driven wheels: a [`LidarRobot`](brant_world::LidarRobot).
+    /// A small round robot with two driven wheels: a [`LidarRobot`](brant::world::LidarRobot).
     DifferentialDrive,
 }
 
@@ -540,7 +540,7 @@ pub struct PlaceConfig {
     pub east_m: f64,
 }
 
-/// A part of the floor with a rule of its own: a [`Zone`](brant_route::Zone).
+/// A part of the floor with a rule of its own: a [`Zone`](brant::route::Zone).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZoneConfig {
@@ -553,7 +553,7 @@ pub struct ZoneConfig {
     pub speed_m_s: Option<f64>,
 }
 
-/// A line on the floor that the robot follows: a [`Lane`](brant_route::Lane).
+/// A line on the floor that the robot follows: a [`Lane`](brant::route::Lane).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaneConfig {
@@ -570,7 +570,7 @@ pub struct LaneConfig {
     pub one_way: bool,
 }
 
-/// What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant_route::Coverage).
+/// What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant::route::Coverage).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoverConfig {
@@ -585,7 +585,7 @@ pub struct CoverConfig {
     pub corners_m: Option<Vec<[f64; 2]>>,
 }
 
-/// Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant_route::Docking).
+/// Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant::route::Docking).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockConfig {

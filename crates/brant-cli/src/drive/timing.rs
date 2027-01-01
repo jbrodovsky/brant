@@ -1,6 +1,6 @@
 //! What the sensors and the navigation of a robot in rooms do in a second, while it stands.
 
-use brant_world::{LidarRobot, Seen};
+use brant::world::{LidarRobot, Seen};
 use strapdown::uom::si::f64::{AngularVelocity, Velocity};
 use strapdown::{Estimator, Micros};
 use strapdown_physics::Seed;

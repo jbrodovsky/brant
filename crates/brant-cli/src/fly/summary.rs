@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use brant_flight::{ControlFault, Failure, LegDistance, NavigationFrame, NoisyImu, Status};
+use brant::{ControlFault, Failure, LegDistance, NavigationFrame, NoisyImu, Status};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};

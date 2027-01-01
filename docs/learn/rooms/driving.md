@@ -1,6 +1,6 @@
 # Driving to a goal
 
-`brant-route` brings a robot to a place on a map. It finds the way, drives around things that aren't on the map, and says so when it
+`brant::route` brings a robot to a place on a map. It finds the way, drives around things that aren't on the map, and says so when it
 can't get there. In this exercise you drive a robot to six rooms on a map it just built, run a multi-stop `Job` that recovers when
 blocked, add closed and slow zones for a box-shaped robot, keep a robot to the right side of a corridor, sweep a whole room, and drive onto a charger.
 

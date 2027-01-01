@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use brant_flight as autopilot;
+use brant as autopilot;
 use strapdown::NavQuantity;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::Angle;

@@ -5,8 +5,8 @@
 
 use std::f64::consts::TAU;
 
+use brant::{FixedWing, Multirotor, Vehicle, aerosonde, x500};
 use brant_cli::config::VehicleKind;
-use brant_flight::{FixedWing, Multirotor, Vehicle, aerosonde, x500};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{AngularVelocity, Velocity};
 use strapdown::uom::si::{angular_velocity, velocity};

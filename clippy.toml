@@ -28,9 +28,11 @@ arithmetic-side-effects-allowed = [
     "strapdown::nalgebra::Matrix",
     "strapdown::nalgebra::Quaternion",
     "strapdown::nalgebra::Unit",
-    # `brant-flight` also reaches nalgebra through `orientate` and `regulate`, and Clippy sees the path of the one
+    # `brant` also reaches nalgebra through `orientate` and `regulate`, and Clippy sees the path of the one
     # that the crate's modules import first.
     "orientate::nalgebra::Matrix",
+    "orientate::nalgebra::Quaternion",
+    "orientate::nalgebra::Unit",
     # The examples reach it through `brant-blocks`.
     "brant_blocks::estimate::nalgebra::Matrix",
     # The first pair inside `strapdown`, the second in every crate that uses it.

@@ -3,10 +3,10 @@
 use std::io::{Write, stdout};
 use std::path::Path;
 
+use brant::map::{Cell, GridConfig, Located, MapRecord, Mapper, MapperConfig, PoseHistory};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall, navigator, position};
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{Cell, GridConfig, Located, MapRecord, Mapper, MapperConfig, PoseHistory};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall, navigator, position};
 use strapdown::nalgebra::{Matrix3, Vector2, Vector3};
 use strapdown::{Estimator, Micros, PlanarPose};
 use strapdown_physics::Seed;

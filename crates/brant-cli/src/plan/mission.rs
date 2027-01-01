@@ -4,7 +4,7 @@ use std::io::Write as _;
 use std::iter;
 use std::path::Path;
 
-use brant_flight::{MissionError, PathPoint, Place};
+use brant::{MissionError, PathPoint, Place};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::{meter, millimeter};
 use strapdown::uom::si::velocity::meter_per_second;
@@ -84,7 +84,7 @@ pub fn plan_mission(config: &RouteConfig) -> Result<MissionConfig, PlanError> {
 }
 
 /// Nominal height above the start used in planned boat mission items (the boat ignores heights, while
-/// [`Mission`](brant_flight::Mission) requires a positive take-off height).
+/// [`Mission`](brant::Mission) requires a positive take-off height).
 const BOAT_MISSION_HEIGHT_M: f64 = 10.0;
 /// Nominal loiter radius used in planned boat mission items (a boat holds its place rather than circling).
 const BOAT_LOITER_RADIUS_M: f64 = 10.0;

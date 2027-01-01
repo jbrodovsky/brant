@@ -2,9 +2,9 @@
 //!
 //! **Linux asks, and the vehicle decides.** Linux can send a mission and [requests](message::Request). It can't send an
 //! actuator setting, and there is nothing that it could send, or stop sending, that makes the vehicle do more than its
-//! own [`Commander`](brant_flight::Commander) allows.
+//! own [`Commander`](brant::Commander) allows.
 //!
-//! - [`message`] has every message. A change in `strapdown` or `brant-flight` doesn't change them.
+//! - [`message`] has every message. A change in `strapdown` or `brant` doesn't change them.
 //! - [`frame`] turns one into bytes with a version and a checksum, and finds it again in what comes over the line.
 //! - [`upload`](mod@upload) brings a mission over, item by item.
 //! - [`vehicle_end`] gives all that to a commander, and has the answers.
@@ -22,7 +22,7 @@
 //!
 //! ```
 //! use strapdown::Micros;
-//! use brant_flight::{Mission, NavigationFrame, Refusal, Request, StickInput};
+//! use brant::{Mission, NavigationFrame, Refusal, Request, StickInput};
 //! use brant_msgs::vehicle_end::Decides;
 //! use brant_msgs::{LONGEST_FRAME, Message, Received, ToVehicle, VehicleEnd, message, write};
 //!
@@ -74,7 +74,7 @@ pub mod message;
 pub mod upload;
 pub mod vehicle_end;
 
-pub use brant_flight;
+pub use brant;
 pub use frame::{FrameError, LONGEST_FRAME, Reader, TooLong, VERSION, write};
 pub use message::{FromVehicle, Message, ToVehicle};
 pub use upload::{Upload, mission_checksum, upload};

@@ -1,8 +1,8 @@
 //! Where the rooms are, if they are on the Earth, and where in them the robot starts.
 
-use brant_flight::strapdown::Aligner;
-use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose};
-use brant_world::{FloorPlan, LidarRobot, Surroundings};
+use brant::strapdown::Aligner;
+use brant::world::{FloorPlan, LidarRobot, Surroundings};
+use brant::{LocalAlignment, LocalAlignmentConfig, LocalPose};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;

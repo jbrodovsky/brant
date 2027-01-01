@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use brant_flight::{
+use brant::{
     CommanderOutput, CommanderStatus, ControlFault, Disarmed, MeasuredStart, Mission, MissionError, MissionItem, Mode,
     NoisyImu, Refusal, Request,
 };

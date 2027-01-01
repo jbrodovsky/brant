@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use brant_flight::FixedWingActuators;
+use brant::FixedWingActuators;
 use brant_msgs::message::{GnssUse, MOST_AIDS, OutsideStatus, PositionSource};
 use strapdown::nalgebra::UnitQuaternion;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};

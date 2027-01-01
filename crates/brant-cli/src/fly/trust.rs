@@ -1,6 +1,6 @@
 //! From `[arming]` and `[failsafe]` in a config to the limits of the commander.
 
-use brant_flight::LostLimits;
+use brant::LostLimits;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length::meter;

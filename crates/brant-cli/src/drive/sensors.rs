@@ -1,6 +1,6 @@
 //! The sensors of a robot, from its config.
 
-use brant_world::{GnssReceiver, LidarConfig, MotionSensors};
+use brant::world::{GnssReceiver, LidarConfig, MotionSensors};
 use strapdown_physics::ImuErrors;
 
 use super::DriveError;

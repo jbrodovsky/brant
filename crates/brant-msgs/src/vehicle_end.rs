@@ -1,6 +1,6 @@
 //! What the vehicle does with the bytes from Linux.
 
-use brant_flight::{
+use brant::{
     self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw, NavigationFrame, StickInput,
 };
 use strapdown::{Aligner, Estimator, Micros, NavError, SensorEvent};
@@ -75,8 +75,8 @@ where
 pub enum Received {
     /// The answer to a request or a mission. [Write](crate::write()) it to the line.
     Answer(FromVehicle),
-    /// A position or a velocity from [outside](brant_flight::outside). Give it to the next
-    /// [`Commander::step`](brant_flight::Commander::step), among the events of the sensors.
+    /// A position or a velocity from [outside](brant::outside). Give it to the next
+    /// [`Commander::step`](brant::Commander::step), among the events of the sensors.
     ///
     /// Nothing has checked its numbers yet, because the autopilot does that, and says what is wrong with them.
     Outside(SensorEvent),

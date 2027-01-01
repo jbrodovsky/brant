@@ -6,7 +6,7 @@
 //!
 //! The vehicle puts the items in their places until none is missing. The mission that it had before stays until then.
 
-use brant_flight::{MOST_ITEMS, Mission};
+use brant::{MOST_ITEMS, Mission};
 use crc::{CRC_32_ISO_HDLC, Crc};
 
 use crate::ToVehicle;
@@ -126,7 +126,7 @@ fn mission_of(items: &[MissionItem], sent: u32) -> Result<Mission, MissionRefusa
     if checksum(items.iter().copied()) != sent {
         return Err(MissionRefusal::WrongChecksum);
     }
-    let mut converted = [brant_flight::MissionItem::Land; MOST_ITEMS];
+    let mut converted = [brant::MissionItem::Land; MOST_ITEMS];
     converted.iter_mut().zip(items).for_each(|(to, from)| *to = from.into());
     let converted = converted.get(..items.len()).unwrap_or_default();
     Ok(Mission::new(converted)?)

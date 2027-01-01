@@ -7,9 +7,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use brant::doctor::Severity;
 use brant_cli::config::FlightConfig;
 use brant_cli::{doctor, fly};
-use brant_doctor::Severity;
 use brant_examples::logs::{Fault, px4_log};
 
 /// A new empty folder with the log of a flight in it.

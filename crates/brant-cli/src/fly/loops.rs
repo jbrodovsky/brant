@@ -1,9 +1,9 @@
 //! The control loops of a vehicle that doesn't run.
 
-use brant_flight::boat::pilot::PropellerBoatPilot;
-use brant_flight::loops::each_loop_of;
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::{ControlFault, PathFollower, PropellerBoat, aerosonde, otter, x500};
+use brant::boat::pilot::PropellerBoatPilot;
+use brant::loops::each_loop_of;
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::{ControlFault, PathFollower, PropellerBoat, aerosonde, otter, x500};
 
 use super::boat::Otter;
 use super::mission_vehicle::MissionVehicle;
