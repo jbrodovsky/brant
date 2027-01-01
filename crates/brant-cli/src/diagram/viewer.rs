@@ -116,6 +116,7 @@ fn read(text: &Result<String, String>) -> Sheet {
             column: 1,
             severity: Severity::Mistake,
             message: format!("the file can't be read: {cause}"),
+            around: Vec::new(),
         }),
     }
 }

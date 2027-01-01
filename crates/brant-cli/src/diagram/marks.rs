@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use brant_blocks_syntax::graph::{self, Edge};
 use brant_blocks_syntax::mermaid::identifier;
-use brant_blocks_syntax::syntax::{Diagram, Node};
+use brant_blocks_syntax::syntax::{Diagram, Node, plain};
 use proc_macro2::{LineColumn, Span};
 use syn::Ident;
 
@@ -46,7 +46,10 @@ impl Finding {
     }
 
     pub(super) fn into_problem(self) -> Problem {
-        Problem::new(self.span, self.severity, self.message)
+        Problem {
+            around: self.around.iter().map(plain).collect(),
+            ..Problem::new(self.span, self.severity, self.message)
+        }
     }
 }
 
