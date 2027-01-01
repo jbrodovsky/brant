@@ -2098,8 +2098,9 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "strapdown"
-version = "0.8.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0c69cb99e5055304793e3de381e0568046df7f65#0c69cb99e5055304793e3de381e0568046df7f65"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a56729c8bcba97fb961d9956a19ae5e97d30eddddb58d6b44fbc9e8e6ba9f98"
 dependencies = [
  "estimate",
  "libm",
@@ -2109,8 +2110,9 @@ dependencies = [
 
 [[package]]
 name = "strapdown-cli"
-version = "0.8.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0c69cb99e5055304793e3de381e0568046df7f65#0c69cb99e5055304793e3de381e0568046df7f65"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f87c87a48672146774bc9970c3b461fd39c81809cc0d85918c963c9432a85f2"
 dependencies = [
  "clap",
  "csv",
@@ -2131,8 +2133,9 @@ dependencies = [
 
 [[package]]
 name = "strapdown-physics"
-version = "0.8.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0c69cb99e5055304793e3de381e0568046df7f65#0c69cb99e5055304793e3de381e0568046df7f65"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24430f2734eab9a87a8216557aab4f0f268239e7807cb8f0ae5ff80855d36491"
 dependencies = [
  "libm",
  "rand_chacha",

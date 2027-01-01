@@ -5,19 +5,17 @@ Call `brant` commands from a Python script or notebook and receive logs, flight 
 
 ## Before you start
 
-Clone the repository as in [Getting started](../../learn/getting-started.md#install) with Rust and Python (or `uv`) installed.
-The `brant` package is not on PyPI yet; building from the clone compiles the `brant` binary and takes a few minutes
-(a prebuilt wheel needs neither Rust nor a compiler).
+You need Python 3.11 or newer. The package has the program `brant` in it, so nothing else has to be installed, not even Rust.
 
 ## Steps
 
 ### Install the package
 
-Install from your checkout:
-
 ```bash
-uv pip install ./python       # or: pip install ./python
+uv pip install brant       # or: pip install brant
 ```
+
+From a clone, `uv pip install ./python` builds it. That needs Rust and takes a few minutes.
 
 ### Read a log or run simulations
 

@@ -7,7 +7,6 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
 categories = ["science::robotics", "command-line-utilities"]
 keywords.workspace = true
 rust-version.workspace = true
@@ -74,6 +73,10 @@ proc-macro2.workspace = true
 syn.workspace = true
 quote.workspace = true
 serde_json.workspace = true
+
+# docs.rs builds from the packaged crate, without the flags of the workspace.
+[package.metadata.docs.rs]
+rustdoc-args = ["--html-in-header", "katex-header.html"]
 
 [lints]
 workspace = true

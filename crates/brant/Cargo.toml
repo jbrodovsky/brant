@@ -7,7 +7,6 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
 categories.workspace = true
 keywords.workspace = true
 rust-version.workspace = true
@@ -240,8 +239,10 @@ name = "msgs_uploads"
 path = "tests/msgs/uploads.rs"
 required-features = ["msgs"]
 
+# docs.rs builds from the packaged crate, without the flags of the workspace.
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--html-in-header", "katex-header.html"]
 
 [lints]
 workspace = true

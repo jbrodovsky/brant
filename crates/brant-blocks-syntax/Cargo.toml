@@ -6,7 +6,6 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
@@ -16,6 +15,10 @@ proc-macro2 = "1"
 quote = "1"
 # `extra-traits` makes the parts of a diagram printable.
 syn = { version = "3", features = ["extra-traits", "full"] }
+
+# docs.rs builds from the packaged crate, without the flags of the workspace.
+[package.metadata.docs.rs]
+rustdoc-args = ["--html-in-header", "katex-header.html"]
 
 [lints]
 workspace = true

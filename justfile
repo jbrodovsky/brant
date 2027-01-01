@@ -9,7 +9,12 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: release-scripts fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c board starter own-navigation viewer python scoreboard-check
+ci: release-scripts fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c board starter own-navigation viewer python scoreboard-check package
+
+# package: builds each crate as crates.io would get it, and uploads nothing.
+package:
+    cargo publish --workspace --dry-run --locked --allow-dirty
+    bash .github/check-packages.sh
 
 # The scripts that publish a release, without publishing anything. Needs python3 and jq.
 release-scripts:
@@ -29,7 +34,7 @@ fmt-fix:
     cd scoreboard && uv run ruff format
 
 # Rules and reasons are in deny.toml. Needs `cargo install cargo-deny`.
-# dependencies: no GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the shared crates.
+# dependencies: no GPL, LGPL or AGPL, crates.io as the only source, one copy of the shared crates.
 deny:
     cargo deny --locked check bans licenses sources
     cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources

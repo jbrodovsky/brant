@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2027-01-01
+
 The first release. Brant has flown in simulation only, never on a real vehicle.
 
 ### Added
@@ -26,4 +28,5 @@ The first release. Brant has flown in simulation only, never on a real vehicle.
 - A Python package that runs `brant` and gives its results as data frames.
 - A starter project for a vehicle of your own, with builds for a desktop, a companion computer and an STM32H7.
 
-[Unreleased]: https://github.com/jbrodovsky/brant/commits/main
+[Unreleased]: https://github.com/jbrodovsky/brant/compare/v0.1.0...main
+[0.1.0]: https://github.com/jbrodovsky/brant/releases/tag/v0.1.0

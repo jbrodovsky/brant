@@ -22,7 +22,7 @@ and build the same flight code for a microcontroller. The flight loop is `no_std
 </div>
 
 !!! warning "Simulation only · pre-release"
-    Brant has flown in simulation only, never on a real vehicle. Nothing is on crates.io yet, and interfaces can still
+    Brant has flown in simulation only, never on a real vehicle. Before version 1.0, interfaces can still
     change. If you want to fly today, use PX4 or ArduPilot.
 
 ## Start where you are

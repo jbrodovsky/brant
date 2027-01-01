@@ -11,22 +11,20 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/jbrodovsky/brant"
 categories = ["science", "science::robotics", "mathematics", "no-std", "embedded"]
 keywords = ["autopilot", "navigation", "guidance", "control", "drone"]
-# Not on crates.io yet.
-publish = false
 # Minimum supported Rust version. Keep in sync with rust-toolchain.toml and clippy.toml.
 rust-version = "1.100"
 
 [workspace.dependencies]
-brant = { path = "crates/brant" }
-brant-board = { path = "crates/brant-board" }
-brant-blocks = { path = "crates/brant-blocks" }
-brant-blocks-macros = { path = "crates/brant-blocks-macros" }
-brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
-brant-cli = { path = "crates/brant-cli" }
-brant-drivers = { path = "crates/brant-drivers" }
+brant = { path = "crates/brant", version = "=0.1.0" }
+brant-board = { path = "crates/brant-board", version = "=0.1.0" }
+brant-blocks = { path = "crates/brant-blocks", version = "=0.1.0" }
+brant-blocks-macros = { path = "crates/brant-blocks-macros", version = "=0.1.0" }
+brant-blocks-syntax = { path = "crates/brant-blocks-syntax", version = "=0.1.0" }
+brant-cli = { path = "crates/brant-cli", version = "=0.1.0" }
+brant-drivers = { path = "crates/brant-drivers", version = "=0.1.0" }
 brant-examples = { path = "crates/brant-examples" }
-brant-msgs = { path = "crates/brant-msgs" }
-brant-tags = { path = "crates/brant-tags" }
+brant-msgs = { path = "crates/brant-msgs", version = "=0.1.0" }
+brant-tags = { path = "crates/brant-tags", version = "=0.1.0" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }
 # Marks where a message on the serial line begins and ends. `postcard` uses the same version of it.
@@ -81,11 +79,11 @@ serde = { version = "1", default-features = false, features = ["derive"] }
 # `float_roundtrip` makes every number read back as the number that was written.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 signal-hook = { version = "0.4", default-features = false }
-# Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
-# They become ordinary versions once strapdown 2 is on crates.io.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
+# Inertial navigation and the simulator. The versions are exact because their types are part of the autopilot's public API, and so
+# that a flight gives the same bits.
+strapdown = "=0.9.0"
+strapdown-cli = "=0.9.0"
+strapdown-physics = "=0.9.0"
 # Emits schema models from the parsed config source during documentation generation.
 quote = "1"
 # Parses these tokens. `brant-blocks-syntax` uses the same version of it.

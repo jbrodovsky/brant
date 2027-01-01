@@ -7,7 +7,6 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
 categories.workspace = true
 keywords.workspace = true
 rust-version.workspace = true
@@ -34,6 +33,10 @@ cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 # Reads and writes files of the computer at the other end of the debug probe.
 semihosting = { version = "0.1.27", features = ["fs", "panic-handler", "stdio"] }
+
+# docs.rs builds from the packaged crate, without the flags of the workspace.
+[package.metadata.docs.rs]
+rustdoc-args = ["--html-in-header", "katex-header.html"]
 
 [lints]
 workspace = true

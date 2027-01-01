@@ -36,11 +36,11 @@ For a lookup of every declaration, elementary block, Simulink equivalent and com
 ## In a project of your own
 
 It all comes from the crate `brant-blocks`. It works without the autopilot, on a microcontroller as on a desktop: it needs no
-operating system and allocates no memory. It isn't on crates.io yet, so take it from the repository:
+operating system and allocates no memory. Add it from crates.io:
 
 ```toml
 [dependencies.brant-blocks]
-git = "https://github.com/jbrodovsky/brant"
+version = "0.1"
 features = ["regulate", "orientate", "estimate"]
 ```
 
