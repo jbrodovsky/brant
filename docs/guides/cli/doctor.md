@@ -1,16 +1,16 @@
 # Diagnose and compare navigation
 
 Use `brant doctor` to find navigation problems in a flight log, measure drift without GNSS, attribute simulated sensor
-errors, check over many runs that a filter knows how wrong it is, list what a filter estimates, count what it gets, or
-compare filters on the same recording.
+errors, check over many runs that a filter knows how wrong it is, see what a flight shows it, list what a filter
+estimates, count what it gets, or compare filters on the same recording.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a PX4
-(`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, use a simulation config for [flight](fly.md) or
-[sailing](sail.md). For `consistency`, `sensitivity`, `states` and
-`timing`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
-navigation recording in MCAP format, or [convert](convert.md) a flight log.
+Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a
+PX4 (`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, `consistency`, `sensitivity`, `states` and
+`timing`, use the config of a flight, a [drive](drive.md) or a trip. `observe` and `budget --over-time` are for a flight
+or a trip on the Earth with an extended Kalman filter. For `compare`, use a navigation recording in MCAP format, or
+[convert](convert.md) a flight log.
 
 ## Steps
 
@@ -66,7 +66,7 @@ See the [command-line reference](../../reference/cli.md#brant-doctor-outage) for
 
 ### Find the biggest sensor error
 
-Run `brant doctor budget` on a flight or boat simulation config:
+Run `brant doctor budget` on the simulation config of a flight, a drive or a trip:
 
 ```bash
 brant doctor budget flight.toml --json target/budget.json
@@ -74,8 +74,54 @@ brant doctor budget flight.toml --json target/budget.json
 
 `budget` runs the config across multiple seeds with all errors enabled, with each error source alone and with no errors.
 It uses all CPU cores. Pass `--runs N` to change the number of seeds, `--json FILE` to save the error budget as
-structured data, or `--html FILE` to save its summary.
+structured data, or `--html FILE` to save its summary. The JSON names the section of the config with each sensor, such as
+`sensors.gnss`.
 See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for all options.
+
+### Follow the errors over a flight
+
+With `--over-time`, `budget` says how large the errors are at each time, and not only for the position:
+
+```bash
+brant doctor budget examples/multirotor.toml --over-time --json target/budget.json
+```
+
+```text
+ekf: one standard deviation of each error, and in brackets what it says itself
+
+time s  horizontal m     height m   velocity m/s       tilt deg    heading deg
+2.0      1.71 (1.71)  1.67 (1.67)  0.287 (0.291)  1.114 (1.154)  1.390 (1.534)
+16.0     0.64 (0.64)  0.81 (0.80)  0.150 (0.150)  0.371 (0.370)  1.509 (1.550)
+...
+127.1    0.53 (0.53)  0.63 (0.63)  0.098 (0.098)  0.215 (0.215)  0.668 (0.863)
+```
+
+Below that is how much of the variance at the end each source has caused. `--json` has both for about a hundred moments.
+The vehicle flies only once, without errors, and the filter's own arithmetic says how each error grows and fades. That
+is exact for small errors. To see what large ones do, use the budget without `--over-time`, or
+[`consistency`](#check-that-a-filter-knows-how-wrong-it-is).
+
+### See what a flight shows its filter
+
+A filter can only find out what its measurements show, and some of that takes a turn or a change of speed:
+
+```bash
+brant doctor observe examples/multirotor.toml
+```
+
+```text
+ekf: what the measurements show of each state
+
+state                       at the start        is left  times better        shown the most by
+...
+attitude down                   2.00 deg      0.155 deg          12.9      turning, 51 to 99 s
+...
+magnetometer bias down           1.00 uT       0.887 uT          1.13                not shown
+```
+
+For each state, that is how well it is known at the start and how well at the end if only the measurements count, and
+what the vehicle did that showed the most of it. Mixtures of states that the measurements can't tell apart are below the
+table. `--json` also has how much was left at each time, and where the vehicle was then.
 
 ### Check that a filter knows how wrong it is
 
@@ -228,7 +274,7 @@ This output is from `examples/multirotor.toml` with a 30 s GNSS outage
 (`gnss_outage = { begin_s = 60.0, duration_s = 30.0 }` in `[source]`):
 
 ```text
-The largest error of the position without GNSS is 33.50 m, the RMS of the flights with seeds 1 to 20.
+The largest error of the position without GNSS is 33.50 m, the RMS of the runs with seeds 1 to 20.
 
 source               alone (m)  share (%)  all, with half of it (m)
 gyroscope noise          25.01         56                     25.55
@@ -246,7 +292,7 @@ left over                              15
 Read the columns as follows:
 
 - **Measured quantity:** largest position error during `gnss_outage` if present, otherwise RMS position error over the
-  whole flight.
+  whole run.
 - **`alone`:** error with only this source enabled (a bias includes both its initial offset and its random walk).
 - **`share`:** that source's fraction of the squared total error. Independent errors add in quadrature, so halving the
   largest contributor (here gyroscope noise, from 33.5 m to 25.6 m) helps far more than halving smaller ones.

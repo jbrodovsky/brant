@@ -21,6 +21,7 @@ use crate::config::{
     Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, StartUncertaintyConfig, files_of,
 };
 use crate::consistency;
+use crate::covariance;
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
 use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
@@ -207,8 +208,8 @@ enum Command {
     /// Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a
     /// flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
     ///
-    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat
-    /// trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), and
+    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight,
+    /// drive or trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), say what a flight shows it (`observe`), and
     /// compare navigation filters on a recorded log (`compare`).
     #[command(
         args_conflicts_with_subcommands = true,
@@ -389,16 +390,22 @@ enum DoctorCommand {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
-    /// Say which error of a sensor costs a simulated flight or boat trip the most.
+    /// Say which error of a sensor costs a simulated flight, drive or trip the most.
     ///
     /// It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what
     /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
     /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
     ///
-    /// It works on flight and sail configs, uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+    /// It uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+    ///
+    /// With `--over-time`, a single run is enough: the filter's own arithmetic says how each error grows and fades. The tables then have the
+    /// position, the height, the velocity, the tilt and the heading. That works for an extended Kalman filter on the Earth.
     Budget {
-        /// The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs.
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
+        /// Say how large the errors are at each time of the run, how large the filter says that they are, and what they come from.
+        #[arg(long, conflicts_with = "runs")]
+        over_time: bool,
         /// How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next.
         #[arg(long, default_value_t = 20)]
         runs: u32,
@@ -406,6 +413,21 @@ enum DoctorCommand {
         #[arg(long, value_name = "FILE.html")]
         html: Option<PathBuf>,
         /// Write the error budget as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say what a flight or a trip shows its navigation filter: which states, how well, and what the vehicle does that shows them.
+    ///
+    /// A filter can only know what its measurements show. The heading, say, shows when a vehicle without a magnetometer speeds up or turns. The config runs once,
+    /// without any errors, and the output folder of the config is left alone. The table has how well each state is known at the start and at the end, and below it is what the
+    /// measurements can't tell apart. It works for an extended Kalman filter on the Earth.
+    Observe {
+        /// The TOML config file of the flight or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the same as JSON to this file, too, with how well each state is known over time.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
@@ -1036,44 +1058,43 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             json,
             gnss_delay_s,
         } => {
-            check_report_paths([plot.as_deref(), html.as_deref(), json.as_deref()], &[log])?;
             let config = OutageConfig {
                 length_s: *length_s,
                 every_s: *every_s,
             };
-            let outages = outage::examine(log, config, *gnss_delay_s)?;
-            let text = outages.to_string();
-            if let Some(path) = plot {
-                outage::write_plot(&outages, log, path)?;
-            }
-            if let Some(path) = html {
-                doctor::write_summary_html("GNSS outage drift", &text, log, path)?;
-            }
-            if let Some(path) = json {
-                results::write_without_replacing(&results::outages(&outages), log, path)?;
-            }
-            text.into()
+            let reports = [plot.as_deref(), html.as_deref(), json.as_deref()];
+            lose_gnss(log, config, *gnss_delay_s, reports)?
         }
         DoctorCommand::Budget {
             config,
+            over_time: true,
+            html,
+            json,
+            ..
+        } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let budget = covariance::error_budget(&loaded)?;
+            let text = covariance::text_of(&budget);
+            reports.write("Error budget over time", text, &results::budget_over_time(&budget))?
+        }
+        DoctorCommand::Observe { config, html, json } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let observed = covariance::observe(&loaded)?;
+            reports.write(
+                "What the measurements show",
+                observed.report.to_string(),
+                &results::observability(&observed),
+            )?
+        }
+        DoctorCommand::Budget {
+            config,
+            over_time: false,
             runs,
             html,
             json,
-        } => {
-            let loaded = budget::BudgetConfig::read(config)?;
-            check_config_reports([html.as_deref(), json.as_deref()], config)?;
-            let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
-            check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
-            let summary = loaded.run(*runs)?;
-            let text = summary.to_string();
-            if let Some(path) = html {
-                doctor::write_summary_html("Sensor error budget", &text, config, path)?;
-            }
-            if let Some(path) = json {
-                results::write_without_replacing(&results::budget(&summary), config, path)?;
-            }
-            text.into()
-        }
+        } => budget_by_runs(config, *runs, html.as_deref(), json.as_deref())?,
         DoctorCommand::Consistency {
             config,
             runs,
@@ -1123,6 +1144,50 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// Replays `log` without GNSS for a while, again and again. The `reports` are the plot, the HTML page and the JSON file.
+fn lose_gnss(
+    log: &Path,
+    config: OutageConfig,
+    gnss_delay_s: Option<f64>,
+    reports: [Option<&Path>; 3],
+) -> Result<Results, Box<dyn Error>> {
+    check_report_paths(reports, &[log])?;
+    let [plot, html, json] = reports;
+    let outages = outage::examine(log, config, gnss_delay_s)?;
+    let text = outages.to_string();
+    if let Some(path) = plot {
+        outage::write_plot(&outages, log, path)?;
+    }
+    if let Some(path) = html {
+        doctor::write_summary_html("GNSS outage drift", &text, log, path)?;
+    }
+    if let Some(path) = json {
+        results::write_without_replacing(&results::outages(&outages), log, path)?;
+    }
+    Ok(text.into())
+}
+
+/// Runs `config` many times with all the errors of its sensors, with each of them alone, and with none.
+fn budget_by_runs(
+    config: &Path,
+    runs: u32,
+    html: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<Results, Box<dyn Error>> {
+    check_config_reports([html, json], config)?;
+    let loaded = budget::BudgetConfig::read(config)?;
+    check_report_paths([html, json], &loaded.files())?;
+    let summary = loaded.run(runs)?;
+    let text = summary.to_string();
+    if let Some(path) = html {
+        doctor::write_summary_html("Sensor error budget", &text, config, path)?;
+    }
+    if let Some(path) = json {
+        results::write_without_replacing(&results::budget(&summary), config, path)?;
+    }
+    Ok(text.into())
 }
 
 /// Where the results of a study go beside the terminal.

@@ -158,19 +158,19 @@ def outage(log: AnyPath, *, length_s: int = 60, every_s: int = 10, gnss_delay_s:
 
 @dataclass(frozen=True)
 class Budget:
-    """How much each source of sensor error costs a simulated flight or boat trip."""
+    """How much each source of sensor error costs a simulated flight, drive or boat trip."""
 
     summary: dict[str, Any]
     """The run count, seed, error measure and totals."""
 
     parts: pl.DataFrame
-    """A row for each source of error, its error alone, its share and the total error with half of it."""
+    """A row for each source: its section of the config, its error alone, its share, and the total with half of it."""
 
 
 def budget(config: Config, *, runs: int = 20) -> Budget:
-    """Measure the sources of error in a simulated flight or boat trip using `runs` seeds for each set of errors."""
+    """Measure the sources of error in a simulated flight, drive or trip using `runs` seeds for each set of errors."""
     with config_file(config) as path, results_file(".json") as output:
         run("doctor", "budget", path, "--runs", str(runs), "--json", output)
         results = read_json(output)
-    parts = table(results.pop("parts"), "source", "alone_m", "share", "whole_with_half_m")
+    parts = table(results.pop("parts"), "source", "section", "number", "alone_m", "share", "whole_with_half_m")
     return Budget(results, parts)

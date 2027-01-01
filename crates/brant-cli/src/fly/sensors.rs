@@ -38,7 +38,7 @@ pub(super) fn suite_with(
     SensorSuite::new(errors, Seed::single(seed)).map_err(|error| Section::new("[sensors]").refuse(error))
 }
 
-fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
+pub(crate) fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
     let section = Section::new("[sensors]");
     let (imu, spare_imus) = all_imu_errors(&config.imu)?;
     if config.lidar.is_some() {

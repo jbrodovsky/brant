@@ -97,6 +97,7 @@ use crate::config::{
     DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
 };
 use crate::extension::{Extension, RunStart, Table};
+use crate::fly::Sources;
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
 use crate::score::{Offsets, ScoreTotal};
@@ -443,6 +444,8 @@ struct Drive<'a> {
     /// When the log got the map for the last time.
     mapped_at: Option<Micros>,
     robot: LidarRobot,
+    /// Which errors its sensors have.
+    sources: Sources,
     between: &'a mut Between<'a>,
     participation: Participation,
     /// Where the robot is by its motion alone.
@@ -471,7 +474,7 @@ struct Drive<'a> {
 }
 
 impl<'a> Drive<'a> {
-    fn new(config: &DriveConfig, between: &'a mut Between<'a>) -> Result<Self, DriveError> {
+    fn new(config: &DriveConfig, sources: Sources, between: &'a mut Between<'a>) -> Result<Self, DriveError> {
         let (plan, plane, seed) = (&config.plan, config.plane(), Seed::single(config.seed));
         let start = config.start.pose(plan)?;
         let finder = match &config.start {
@@ -480,7 +483,8 @@ impl<'a> Drive<'a> {
             DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
         };
         let motion = config.motion.navigator_on(plane, start)?;
-        let mut robot = LidarRobot::on_plane(plan.clone(), plane, config.lidar, &config.motion, seed)?;
+        let (sensors, lidar) = sources.limit_robot(config.motion, config.lidar);
+        let mut robot = LidarRobot::on_plane(plan.clone(), plane, lidar, &sensors, seed)?;
         robot.put_among(&config.surroundings);
         let pilot = match &config.mavlink {
             Some(mavlink) => Pilot::wait_for(mavlink, robot.wheels(), &config.motion, plane, &start)?,
@@ -492,6 +496,7 @@ impl<'a> Drive<'a> {
             mapped_at: None,
             pilot,
             robot,
+            sources,
             between,
             participation: Participation::default(),
             history: PoseHistory::new(HISTORY),
@@ -557,7 +562,12 @@ impl<'a> Drive<'a> {
     /// Goes on for 10 ms, and does all that this brings with it. It gives what the guide needs if a scan has come.
     fn go_on(&mut self) -> Result<Option<View>, DriveError> {
         let speeds = self.last_check();
-        let seen = self.robot.go(speeds.speed, speeds.turn_rate)?;
+        let mut seen = self.robot.go(speeds.speed, speeds.turn_rate)?;
+        for seen in &mut seen {
+            if let Seen::Sensor(event) = seen {
+                self.sources.restate(&mut event.sample);
+            }
+        }
         let (mut events, mut points) = (Vec::new(), None);
         let seen = (self.between)(&self.robot, seen);
         for seen in self.let_change(seen)? {
@@ -983,7 +993,7 @@ pub fn run_extended(config: &DriveConfig, extension: &dyn Extension, table: Tabl
     let name = extension.name();
     let participation =
         Participation::begin(extension, table, &start).map_err(|cause| DriveError::ExtensionSetting { name, cause })?;
-    run_as(config, &mut |_, seen| seen, participation)
+    run_as(config, Sources::All, &mut |_, seen| seen, participation)
 }
 
 /// The same with `between` standing between the sensors of the robot and all that uses them.
@@ -1002,15 +1012,22 @@ pub fn run_with(
     mut between: impl FnMut(&LidarRobot, Vec<Seen>) -> Vec<Seen>,
 ) -> Result<DriveSummary, DriveError> {
     check(config)?;
-    run_as(config, &mut between, Participation::default())
+    run_as(config, Sources::All, &mut between, Participation::default())
+}
+
+/// The drive with only the errors of these `sources`.
+pub(crate) fn run_from(config: &DriveConfig, sources: Sources) -> Result<DriveSummary, DriveError> {
+    check(config)?;
+    run_as(config, sources, &mut |_, seen| seen, Participation::default())
 }
 
 fn run_as<'a>(
     config: &DriveConfig,
+    sources: Sources,
     between: &'a mut Between<'a>,
     participation: Participation,
 ) -> Result<DriveSummary, DriveError> {
-    let mut drive = Drive::new(config, between)?;
+    let mut drive = Drive::new(config, sources, between)?;
     drive.invite(participation)?;
     if config.mavlink.is_some() {
         drive.obey()?;
@@ -1168,6 +1185,7 @@ mod tests {
         run, run_with,
     };
     use crate::config::{DriveRouteConfig, MavlinkConfig, Output};
+    use crate::fly::Sources;
     use crate::person::{Person, stay};
     use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
     use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
@@ -1236,7 +1254,7 @@ mod tests {
             turn_rate: AngularVelocity::default(),
         };
         let mut as_it_is = |_: &LidarRobot, seen| seen;
-        let mut drive = Drive::new(&config, &mut as_it_is).unwrap();
+        let mut drive = Drive::new(&config, Sources::All, &mut as_it_is).unwrap();
         drive.stand().unwrap();
         drive.is_guarded = true;
         for _ in 0..1_000 {
@@ -1284,7 +1302,7 @@ mod tests {
             }
             seen
         };
-        let mut drive = Drive::new(&config, &mut restless).unwrap();
+        let mut drive = Drive::new(&config, Sources::All, &mut restless).unwrap();
         drive.stand().unwrap();
         rolls.set(true);
         drive.land().unwrap();

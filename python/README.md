@@ -12,7 +12,7 @@ brant.diagnose("flight.ulg").findings
 brant.outage("flight.ulg").drift  # how far off it is without GNSS
 ```
 
-Use `brant.budget(config).parts` to measure each sensor's contribution to error in a simulated flight or boat trip.
+Use `brant.budget(config).parts` to measure each sensor's contribution to error in a simulated flight, drive or boat trip.
 Replay a recording with `brant.fly(None, "out", replay="flight.mcap")`, or use `brant.sail` for a boat recording and
 `brant.drive` for a planar drive log. Pass a config to select the vehicle and estimator settings. To run several
 filters on a flight log, use `brant.compare("flight.mcap", "out", [{"kind": "ekf"}, {"kind": "ukf"}])`.

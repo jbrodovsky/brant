@@ -389,3 +389,66 @@ fn budget_refuses_report_that_aliases_the_mission_before_running() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("choose a separate path"));
     assert_eq!(fs::read_to_string(mission).unwrap(), SHORT_SAIL_MISSION);
 }
+
+/// A drive names its rooms and its map. No study may write over them.
+#[test]
+fn no_study_replaces_the_rooms_or_the_map_of_a_drive() {
+    let folder = new_folder("cli-protect-rooms");
+    let config = "[source]\nkind = \"simulator\"\nseed = 1\nrooms = \"floor.toml\"\n[vehicle]\nkind = \"differential-drive\"\n\
+                  [map]\nfile = \"map.yaml\"\nnorth_m = 1.0\neast_m = 1.0\nheading_deg = 0.0\n[output]\nfolder = \"out\"\n";
+    fs::write(folder.join("drive.toml"), config).unwrap();
+    for command in ["budget", "consistency"] {
+        for file in ["floor.toml", "map.yaml"] {
+            fs::write(folder.join(file), "mine").unwrap();
+            let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+                .args(["doctor", command, "drive.toml", "--runs", "1", "--json", file])
+                .current_dir(&folder)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1));
+            let said = String::from_utf8_lossy(&output.stderr);
+            assert!(said.contains("choose a separate path"), "{command} {file}: {said}");
+            assert_eq!(fs::read_to_string(folder.join(file)).unwrap(), "mine");
+        }
+    }
+}
+
+/// A drive has a budget too. Each source has the section of the config that sets it, and more noise in one of them costs more.
+#[test]
+fn a_drive_has_a_budget_that_names_its_sections() {
+    let config = |turn_scale: f64| {
+        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drive.toml")).unwrap();
+        let text = text.replacen(
+            "kind = \"wheels\"",
+            &format!("kind = \"wheels\"\nturn_scale = {turn_scale}"),
+            1,
+        );
+        let path = new_folder("drive").join(format!("{turn_scale}.toml"));
+        fs::write(&path, text).unwrap();
+        BudgetConfig::read(&path).unwrap()
+    };
+    let budget = config(0.01).run(2).unwrap();
+    let sources: Vec<_> = budget
+        .parts
+        .iter()
+        .map(|part| (part.source, part.source.section()))
+        .collect();
+    assert_eq!(sources.len(), 2, "{budget}");
+    assert!(
+        sources.contains(&(ErrorSource::Odometry, Some("sensors.odometry"))),
+        "{budget}"
+    );
+    assert!(
+        sources.contains(&(ErrorSource::Lidar, Some("sensors.lidar"))),
+        "{budget}"
+    );
+    assert_eq!(budget.measure, Measure::OverFlight);
+    assert!(budget.without_any < budget.whole, "{budget}");
+
+    let odometry = |budget: &Budget| {
+        let part = budget.parts.iter().find(|part| part.source == ErrorSource::Odometry);
+        part.unwrap().alone
+    };
+    let worse = config(0.1).run(2).unwrap();
+    assert!(odometry(&worse) > odometry(&budget), "{budget}{worse}");
+}
