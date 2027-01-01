@@ -316,6 +316,7 @@ mod tests {
             },
             setpoint: None,
             height_deviation: meters(1.0),
+            sink_rate_deviation: Velocity::default(),
             height_above_ground: None,
             start: point(0.0, 0.0),
             start_heading: Angle::default(),

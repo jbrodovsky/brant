@@ -55,6 +55,20 @@ fn flight(name: &str, kind: &str, sections: &str) -> FlightConfig {
     FlightConfig::read(&file).unwrap()
 }
 
+/// A flight 60 m above the ground.
+fn imu_alone(kind: &str, sensors: &str, seed: u32, wind: &str) -> FlightConfig {
+    let name = format!("imu_alone_{kind}_{seed}");
+    flight(&name, kind, &format!("{IMU}{sensors}{TOLD}"));
+    let file = folder(&name).join("flight.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    let text = text
+        .replace("seed = 1\n", &format!("seed = {seed}\n"))
+        .replace("[source.wind]\nkind = \"none\"\n", wind);
+    fs::write(&file, text).unwrap();
+    mission(&folder(&name), "fixed-wing");
+    FlightConfig::read(&file).unwrap()
+}
+
 /// `examples/{example}.toml` with each of these texts replaced by the other.
 fn example(name: &str, example: &str, changes: &[[&str; 2]]) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -160,17 +174,39 @@ fn an_aircraft_without_gnss_flies_until_its_position_is_too_uncertain() {
     }
 }
 
+/// Nothing shows these aircraft how high they are or how fast they sink.
+#[test]
+fn an_aircraft_with_an_imu_alone_comes_down_and_notices_the_ground() {
+    let gusts = "[source.wind]\nkind = \"gusts\"\nto_north_m_s = -4.8\nto_east_m_s = 3.6\nspeed_at_20_feet_m_s = 15.4\n\
+                 height_above_ground_m = 30.0\nairspeed_m_s = 25.0\n";
+    for (kind, sensors, hardest) in [
+        ("multirotor", "", 5.5),
+        ("fixed-wing", "", 4.5),
+        ("fixed-wing", "[sensors.airspeed]\n", 4.5),
+    ] {
+        for (seed, wind) in (1..=4).flat_map(|seed| [(seed, "[source.wind]\nkind = \"none\"\n"), (seed, gusts)]) {
+            let config = imu_alone(kind, sensors, seed, wind);
+            let mission = fly::run(&config).unwrap().mission.unwrap();
+            let context = format!("{kind}, {sensors}, seed {seed}, {wind}");
+            assert!(!mission.failsafes.is_empty(), "{context}");
+            let sink_rate = mission.touchdown.expect(&context).sink_rate.value;
+            println!("{context}: {sink_rate:.2} m/s");
+            assert!(sink_rate < hardest, "{context}: {sink_rate} m/s");
+        }
+    }
+}
+
 /// A lidar that scans level shows where the vehicle is, but not how high.
 #[test]
 fn it_warns_of_a_missing_height_whatever_shows_the_position() {
-    let may_never_land = "may never land";
+    let comes_down_harder = "comes down harder";
     let room = |name: &str, pose: &str| {
         let pose = ["\"motion-capture\"\n", pose];
         let changes = [pose, ["[sensors.baro]\n", ""], ["[sensors.range]\n", ""]];
         FlightConfig::read(&example(name, "room", &changes)).unwrap()
     };
     let said = fly::warning(&room("flat_lidar", "\"flat-lidar\"\n")).unwrap().unwrap();
-    assert!(said.contains(may_never_land), "{said}");
+    assert!(said.contains(comes_down_harder), "{said}");
     assert!(!said.contains("its position"), "{said}");
     assert_eq!(fly::warning(&room("cameras", "\"motion-capture\"\n")).unwrap(), None);
 
@@ -179,7 +215,11 @@ fn it_warns_of_a_missing_height_whatever_shows_the_position() {
         fly::warning(&config).unwrap()
     };
     let said = on_the_earth("").unwrap();
-    assert!(said.contains(may_never_land) && said.contains("its position"), "{said}");
+    assert!(
+        said.contains(comes_down_harder) && said.contains("its position"),
+        "{said}"
+    );
+    assert!(on_the_earth("[sensors.range]\n").unwrap().contains(comes_down_harder));
     assert_eq!(on_the_earth(GNSS), None);
 }
 

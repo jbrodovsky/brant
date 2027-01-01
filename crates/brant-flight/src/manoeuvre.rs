@@ -105,6 +105,8 @@ pub struct Situation {
     pub setpoint: Option<PathSetpoint>,
     /// How uncertain the height of the state is: one standard deviation, as the estimator states it.
     pub height_deviation: Length,
+    /// How uncertain its speed up or down is, in the same way.
+    pub sink_rate_deviation: Velocity,
     /// The height above the ground that the range finder saw last, which follows the height of the state from one reading
     /// to the next. `None` without a reading from the last 0.3 s, or while it doesn't look down.
     pub height_above_ground: Option<Length>,
@@ -116,6 +118,25 @@ pub struct Situation {
     /// For how long the manoeuvre has been going on. The time for which it was held isn't counted, and a landing that
     /// was held begins at zero again.
     pub elapsed: Time,
+}
+
+/// How many standard deviations of its speed up or down count as the most that this can be off. 1 in 44 is farther off to one side.
+const MOST_DEVIATIONS: f64 = 2.0;
+
+/// If a vehicle may be wrong by more than this about how fast it sinks, in m/s, it doesn't come down by what it believes.
+const MOST_SINK_RATE_DOUBT: f64 = 0.5;
+
+impl Situation {
+    /// By how much the vehicle may be wrong about how fast it sinks.
+    pub(crate) fn sink_rate_doubt(&self) -> Velocity {
+        MOST_DEVIATIONS * self.sink_rate_deviation
+    }
+
+    /// Whether that is too much for a landing that goes by the speed up or down. This is so soon after the last sensor that shows the
+    /// height is gone.
+    pub(crate) fn doubts_sink_rate(&self) -> bool {
+        self.sink_rate_doubt().value > MOST_SINK_RATE_DOUBT
+    }
 }
 
 /// How a class of vehicle flies each [`Manoeuvre`].

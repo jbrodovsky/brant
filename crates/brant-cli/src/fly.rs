@@ -922,9 +922,11 @@ fn no_height_warning(config: &FlightConfig) -> Option<&'static str> {
             frame.pose.map_or(from_outside, |pose| pose.shows_height)
         },
     );
-    let is_shown = position_has_height || sensors.baro.is_some() || sensors.range.is_some();
+    // On the Earth, the navigation has no use for a range finder: the ground may be anywhere.
+    let has_range_finder = sensors.range.is_some() && config.local_frame.is_some();
+    let is_shown = position_has_height || sensors.baro.is_some() || has_range_finder;
     (!is_shown).then_some(
-        "nothing shows the vehicle its height, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`",
+        "nothing shows the vehicle its height, so without its navigation it comes down harder than in a landing. Add `[sensors.baro]`",
     )
 }
 
