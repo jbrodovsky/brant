@@ -870,6 +870,9 @@ fn execute_fly(
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
             check_outputs(json, &loaded.output, &fly::outputs(Medium::Air))?;
+            if loaded.sensors.as_ref().is_some_and(|sensors| sensors.camera.is_some()) {
+                check_picture_folders(json, &loaded.output)?;
+            }
             fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -1299,14 +1302,18 @@ fn check_report_paths<const COUNT: usize>(
             .chain(reports[..index].iter().copied().flatten())
             .any(|path| results::is_same_file(report, path))
         {
-            return Err(format!(
-                "{}: choose a separate path for each report, input and output file",
-                report.display()
-            )
-            .into());
+            return Err(taken(report));
         }
     }
     Ok(())
+}
+
+fn taken(report: &Path) -> Box<dyn Error> {
+    format!(
+        "{}: choose a separate path for each report, input and output file",
+        report.display()
+    )
+    .into()
 }
 
 /// The same for reports about a `config`, which must not replace the files that it names either.
@@ -1322,6 +1329,15 @@ fn check_config_reports<const COUNT: usize>(
 fn check_outputs(report: Option<&Path>, output: &Output, names: &[&str]) -> Result<(), Box<dyn Error>> {
     let files: Vec<_> = names.iter().map(|name| output.folder.join(name)).collect();
     check_report_paths([report], &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
+/// Checks that the `report` isn't in a folder that the camera of a flight fills with its pictures and their list.
+fn check_picture_folders(report: Option<&Path>, output: &Output) -> Result<(), Box<dyn Error>> {
+    let mut folders = fly::PICTURE_FOLDERS.iter().map(|name| output.folder.join(name));
+    match report {
+        Some(report) if folders.any(|folder| results::is_within(report, &folder)) => Err(taken(report)),
+        _ => Ok(()),
+    }
 }
 
 /// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
