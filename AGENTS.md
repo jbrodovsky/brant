@@ -91,15 +91,16 @@ just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
 just python       # the same for python/; needs `cargo install cargo-about --features cli`, too. `just licenses` after a change of dependencies
 just scoreboard-check   # the same for scoreboard/
+just package      # builds each crate as crates.io would get it, and uploads nothing
 ```
 
 ## strapdown
 
-The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
-change `rev` in all three places, in the three of `starter/Cargo.toml`, and in the two of `examples/own-block/Cargo.toml`. To try a change to strapdown before it is
-merged, give cargo a file with a `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local
+The three strapdown crates have one version, which `Cargo.toml` names exactly. To move to a newer one, change it in all three places,
+in the three of `starter/Cargo.toml`, and in the two of `examples/own-block/Cargo.toml`. To try a change to strapdown before it is
+merged, give cargo a file with a `[patch.crates-io]` section that names a local
 checkout: `cargo --config <file> ...`. Don't commit the `Cargo.lock` that this makes. `viewer/pyproject.toml` pins
-strapdown's viewer in the same way.
+strapdown's viewer by a commit.
 
 ## Code
 

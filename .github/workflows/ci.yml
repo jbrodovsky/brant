@@ -9,8 +9,7 @@ on:
   workflow_dispatch: # runs every test on a branch, the long flights too
   workflow_call: # publish.yml runs all of it before a release
 
-# A newer push stops the run of an older one. This repository is private, so each minute counts, and the tests take most
-# of an hour.
+# A newer push stops the run of an older one. The tests take most of an hour.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -48,7 +47,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
-      # No GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the crates that must be shared.
+      # No GPL, LGPL or AGPL, crates.io as the only source, one copy of the crates that must be shared.
       # Rules and reasons: deny.toml. Security advisories are in audit.yml.
       - run: cargo deny --locked check bans licenses sources
       - run: cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
@@ -234,3 +233,13 @@ jobs:
         working-directory: scoreboard
       - run: uv run --locked pytest
         working-directory: scoreboard
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      # Unlike a build, this fails on a git dependency and on a crate that needs one that isn't published.
+      - run: cargo publish --workspace --dry-run --locked
+      - run: bash .github/check-packages.sh

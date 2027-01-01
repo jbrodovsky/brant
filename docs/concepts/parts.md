@@ -45,7 +45,7 @@ All 32 combinations of two filters, four path laws, two attitude laws and two ai
 
 ```toml
 [dependencies]
-brant = { git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }
+brant = "0.1"
 ```
 
 The other crates work without it, or are programs:

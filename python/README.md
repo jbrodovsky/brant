@@ -18,12 +18,13 @@ Replay a recording with `brant.fly(None, "out", replay="flight.mcap")`, or use `
 filters on a flight log, use `brant.compare("flight.mcap", "out", [{"kind": "ekf"}, {"kind": "ukf"}])`.
 
 The package has the program `brant` in it, runs it and reads what it wrote. So it has no binding to Rust code of its own, can do
-what the program can, and gives the same numbers. A wheel needs no Rust compiler. It isn't on PyPI yet, so for now it is built
-from the repository, which does need one:
+what the program can, and gives the same numbers. It needs no Rust compiler. Install it with:
 
 ```bash
-uv pip install ./python
+uv pip install brant
 ```
+
+`uv tool install brant` installs only the program. `uv pip install ./python` in a clone builds both, which needs Rust.
 
 The guide has [a page about it](https://jbrodovsky.github.io/brant/guides/cli/python/), and `examples/drift.ipynb` goes from a public log to a plot of the drift.
 `just python` in the repository builds it and runs its checks.

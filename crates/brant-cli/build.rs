@@ -59,8 +59,9 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     println!(
-        "cargo::error=LLVM's flag `{NEEDED}` is missing, and the failsafes need it. Install from the root of a clone of \
-         the repository, with `cargo install --locked --path crates/brant-cli` and no RUSTFLAGS environment variable set"
+        "cargo::error=LLVM's flag `{NEEDED}` is missing, and the failsafes need it. Install with \
+         `RUSTFLAGS=\"-C llvm-args={NEEDED}\" cargo install --locked brant-cli`, or from the root of a clone with \
+         `cargo install --locked --path crates/brant-cli` and no RUSTFLAGS set. `uv tool install brant` needs no compiler"
     );
     ExitCode::FAILURE
 }

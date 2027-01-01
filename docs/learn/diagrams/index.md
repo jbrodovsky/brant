@@ -36,12 +36,11 @@ For a lookup of every declaration, elementary block, Simulink equivalent and com
 ## In a project of your own
 
 It all comes from the module `blocks` of the crate `brant`. You can use it without the autopilot, on a microcontroller as on a desktop: it
-needs no operating system and allocates no memory, and what you don't use doesn't get into your program. It isn't on crates.io yet, so take
-it from the repository:
+needs no operating system and allocates no memory, and what you don't use doesn't get into your program. Add it from crates.io:
 
 ```toml
 [dependencies]
-brant = { git = "https://github.com/jbrodovsky/brant" }
+brant = "0.1"
 ```
 
 The blocks of three other libraries are in it, and `brant` passes these on, so you need no other crate:

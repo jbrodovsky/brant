@@ -16,13 +16,13 @@ publish = false
 
 [workspace.dependencies]
 vehicle = { path = "vehicle" }
-# `just new` in Brant's repository writes the path of that clone here. To pin a commit instead, write
-# `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`.
+# `just new` in Brant's repository writes the path of that clone here. To take the published crate instead, write
+# `brant = "=0.1.0"`.
 brant = { path = "../crates/brant" }
-# The same commit as in Brant's own Cargo.toml. With another one, there are two copies of each type, and nothing fits.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
+# The same versions as in Brant's own Cargo.toml. With another one, there are two copies of each type, and nothing fits.
+strapdown = "=0.9.0"
+strapdown-cli = "=0.9.0"
+strapdown-physics = "=0.9.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

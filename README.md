@@ -27,19 +27,19 @@ simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
 
 ## The demo
 
-You need Git and [Rust](https://rustup.rs), with the linker that Rust's installer asks for. Installing
-takes a few minutes, because everything is downloaded and built. After that, a flight takes seconds.
+With [uv](https://docs.astral.sh/uv/), one command installs the program, and no Rust is needed. It takes the example configs from a
+clone. A flight takes seconds.
 
 ```bash
+uv tool install brant
 git clone https://github.com/jbrodovsky/brant
 cd brant
-cargo install --locked --path crates/brant-cli
 brant fly examples/demo/multirotor.toml
 brant fly examples/demo/fixed-wing.toml
 ```
 
-Nothing is on crates.io yet. Install from a clone, as here, and not with `cargo install --git`, which misses
-[a compiler flag](docs/guides/vehicle/builds.md#the-flag-that-every-build-needs) that the failsafes need. `brant help` lists the commands.
+The [releases](https://github.com/jbrodovsky/brant/releases) have the same program as a download, with the examples, for Linux, macOS
+and Windows. To build it yourself, see [Install](docs/learn/getting-started.md#install). `brant help` lists the commands.
 
 Both vehicles fly [one mission](examples/demo/mission.toml): take off, go to a waypoint, loiter for 60 s, return and
 land. A wind of 6 m/s blows, and on the way to the waypoint there is no GNSS for 30 s. The autopilot gets nothing but
@@ -102,7 +102,7 @@ log would have been without GNSS. [`brant convert`](docs/guides/cli/convert.md) 
   [some of its buttons](docs/guides/cli/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
   and hills that you give it, and knows of nothing else.
-- **Stay the same.** Nothing is on crates.io, and any interface can still change.
+- **Stay the same.** Before version 1.0, any interface can still change.
 
 The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes next, without dates.
 

@@ -4,13 +4,7 @@ Install the `brant` program, fly a simulated quadrotor mission with a GNSS outag
 
 ## Before you start
 
-You need Git and [Rust](https://rustup.rs), with the linker that Rust's installer asks for. Nothing is on crates.io yet, so
-`brant` is installed from its source.
-
-!!! warning "Install it from a clone, not with `--git`"
-    The build needs [a compiler flag](../guides/vehicle/builds.md#the-flag-that-every-build-needs) that is in the repository, and
-    `cargo install --git` doesn't read it. Without the flag, a failsafe can go wrong. So the build stops if it is missing. A
-    `RUSTFLAGS` environment variable also replaces it.
+You need [uv](https://docs.astral.sh/uv/), which installs Python programs, and Git for the example configs. No Rust is needed.
 
 The configs that this guide flies are in the folder `examples` of the clone, and name each other from there. **So stay in the
 clone for the commands of this guide.** For files of your own, `brant` works in any folder.
@@ -19,21 +13,34 @@ clone for the commands of this guide.** For files of your own, `brant` works in 
 
 ### Install
 
-Clone the repository and install `brant` from the checkout:
+Install `brant`, and clone the repository for its examples:
 
 ```bash
+uv tool install brant
 git clone https://github.com/jbrodovsky/brant
 cd brant
-cargo install --locked --path crates/brant-cli
 ```
 
-That takes a few minutes, because everything is downloaded and built. Confirm that `brant` is on your `PATH`:
+Confirm that `brant` is on your `PATH`:
 
 ```bash
 brant --help
 ```
 
-If the shell doesn't find it, add `~/.cargo/bin` to your `PATH`. To get a newer version, run `git pull` and install it again.
+If the shell doesn't find it, run `uv tool update-shell` and open a new one. `uv tool upgrade brant` gets a newer version.
+
+There are two other ways:
+
+- **As a download:** the [releases](https://github.com/jbrodovsky/brant/releases) have the same program for Linux, macOS and Windows, with the
+  examples in the same folder. The programs aren't signed, so macOS and Windows warn about them.
+- **Built from source:** this needs [Rust](https://rustup.rs), with the linker that its installer asks for, and some minutes.
+
+    ```bash
+    RUSTFLAGS="-C llvm-args=-enable-dfa-jump-thread=false" cargo install --locked brant-cli
+    ```
+
+    The failsafes need [this compiler flag](../guides/vehicle/builds.md#the-flag-that-every-build-needs), and the build stops without it. In a clone,
+    `cargo install --locked --path crates/brant-cli` has it already, as long as no `RUSTFLAGS` environment variable replaces it.
 
 ### Fly the demo
 

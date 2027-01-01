@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Brant has no release yet. Only `main` gets fixes.
+The newest release and `main` get fixes.
 
 ## Reporting a vulnerability
 
@@ -14,7 +14,7 @@ on the repository's **Security** tab, choose **Report a vulnerability**. Only th
 
 Please include:
 
-- the commit,
+- the version or the commit,
 - the target, for example `x86_64-unknown-linux-gnu` or `thumbv7em-none-eabihf`,
 - the smallest input that shows the problem, and
 - what somebody could do with it.

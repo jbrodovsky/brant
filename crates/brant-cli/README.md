@@ -7,14 +7,20 @@ and draws block diagrams from Rust source. Follow the [command-line guide](../..
 
 ## Installing
 
-It isn't on crates.io yet. In a clone of the repository, this installs the command `brant`:
+This installs the command `brant` without a Rust compiler, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-cargo install --locked --path crates/brant-cli
+uv tool install brant
 ```
 
-`cargo install --git` doesn't work: it misses [a compiler flag](../../docs/guides/vehicle/builds.md#the-flag-that-every-build-needs) of the
-repository that the failsafes need, so the build stops. The commands below are for the root of the clone, where the examples are.
+The [releases](https://github.com/jbrodovsky/brant/releases) have it as a download. To build it, give cargo
+[a compiler flag](../../docs/guides/vehicle/builds.md#the-flag-that-every-build-needs) that the failsafes need. Without it, the build stops:
+
+```bash
+RUSTFLAGS="-C llvm-args=-enable-dfa-jump-thread=false" cargo install --locked brant-cli
+```
+
+In a clone, `cargo install --locked --path crates/brant-cli` has the flag already. The commands below are for the root of the clone, where the examples are.
 
 ## Making a config file
 
