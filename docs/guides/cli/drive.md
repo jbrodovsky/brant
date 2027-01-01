@@ -243,8 +243,9 @@ model = "ld19"             # or "small"
 ```
 
 The robot requires a lidar and at least one odometry source (`"wheels"` or `"visual"`, which arrives 40 ms late and is
-compared against motion at that time). [GNSS](#drive-outdoors) is optional, and only a robot at a place on the Earth can have it. The robot has no
-use for a barometer, a magnetometer, an airspeed sensor, a range finder or `[sensors.camera]` yet, so these are refused.
+compared against motion at that time). [GNSS and a magnetometer](#drive-outdoors) are optional, and only a robot at a place on the Earth can have them. The robot has no
+use for a barometer, because its height doesn't change on level ground. Nor has it one for an airspeed sensor, a range finder or
+`[sensors.camera]` yet. All of these are refused.
 
 In three seeds of the office drive above with a shaking BMI088 IMU, RMS map error changed little across sensor
 combinations because the lidar does most of the work indoors:
@@ -320,6 +321,29 @@ seeds each. On a field with nothing on it, it does:
 
 That is `examples/drive-field.toml`, 360 m with and without `[sensors.gnss]`. Without GNSS, the robot believes that it has reached its goals.
 
+**Without GNSS, a magnetometer helps most.** On open ground, a robot gets lost because its heading drifts, and that is what a magnetometer holds. It needs the
+same place on the Earth, and the day, because the Earth's field changes over the years:
+
+```toml
+[source]
+kind = "simulator"
+date = 2026-06-21
+
+[sensors.mag]
+```
+
+These are the same 360 m without GNSS, in four seeds each. The distance is the farthest that the robot was from any of its goals when it took itself to be there:
+
+| | Without a magnetometer | With one |
+|---|---|---|
+| Wheels | 2.8 to 31.5 m | 1.4 to 3.7 m |
+| Wheels and an IMU | 4.7 to 29.6 m | 1.2 to 3.5 m |
+
+!!! warning "Steel turns a compass"
+
+    The simulated field is that of the Earth alone. In a building, beside a car or on a bridge, steel can turn it by any angle. The navigation rejects what is far off
+    and believes what is only a little off. Leave `[sensors.mag]` out if the robot stays in a building.
+
 !!! danger "The lidar doesn't see a ditch"
 
     It looks level. Nothing tells the robot of a hole, a kerb, a slope or a road, and the simulated ground has none. Close such places with a
@@ -363,7 +387,7 @@ folder = "target/drive-replay"
 ```
 
 The output folder holds `replay.mcap`, `track.svg`, `map.yaml` and `map.pgm`. Replay follows recorded motion, so goals
-and simulated rooms are unnecessary.
+and simulated rooms are unnecessary. It leaves out a magnetometer, so the way of a drive that had one comes out differently.
 
 ### Record hardware sensors
 

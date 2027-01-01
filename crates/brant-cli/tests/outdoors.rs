@@ -122,6 +122,30 @@ fn it_goes_on_by_its_motion_when_gnss_goes_on_a_field() {
     assert!(farthest_off(&summary) < 1.0, "{summary}");
 }
 
+/// A way of 200 m over a field, on which the lidar shows nothing, without GNSS.
+const FIELD: [[&str; 2]; 5] = [
+    ["surroundings = \"examples/yard.toml\"\n", ""],
+    ["cell_m = 0.1", "cell_m = 0.25"],
+    ["north_m = 40.0\neast_m = 15.0", "north_m = 100.0\neast_m = 20.0"],
+    ["[[goal]]\nnorth_m = 12.0\neast_m = 32.0\n", ""],
+    ["north_m = 8.5\neast_m = 2.5", "north_m = 100.0\neast_m = 100.0"],
+];
+
+/// Nothing but the magnetometer shows that its heading drifts.
+#[test]
+fn a_magnetometer_holds_the_heading_on_a_field_without_gnss() {
+    let farthest = |name, source, sensors| {
+        let mut changes = FIELD.to_vec();
+        changes.extend([["seed = 1\n", source], [RECEIVER, sensors]]);
+        let summary = run(&drive(name, &changes).unwrap()).unwrap();
+        assert!(summary.is_success(), "{summary}");
+        farthest_off(&summary)
+    };
+    let without = farthest("drifts", "seed = 1\n", "\n");
+    let with = farthest("compass", "seed = 1\ndate = 2026-06-21\n", "\n[sensors.mag]\n");
+    assert!(with < 0.5 * without, "{with} m, and {without} m without");
+}
+
 /// The walls hold the map there, and the map is better than any fix.
 #[test]
 fn gnss_does_not_spoil_a_drive_in_a_building() {
@@ -151,6 +175,7 @@ fn it_says_what_is_missing() {
         ("local", local, "[navigation.origin]"),
         ("several", several, "receivers: a drive can use only one yet"),
         ("outage", outage, "gnss_outage"),
+        ("day", [RECEIVER, "\n[sensors.mag]\n"], "Set `date` in `[source]`"),
         ("closed", [OPEN, ""], "way"),
     ] {
         let error = drive(name, &[changes]).and_then(|config| run(&config)).unwrap_err();

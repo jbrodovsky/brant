@@ -7,12 +7,12 @@ use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    DifferentialDrive, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, Plant, Rot,
-    SensorEvent, SensorSource, SourceId, TangentPlane, Vec3, WheelRates,
+    DifferentialDrive, MagneticField, Micros, NavError, Ned, PlanarConfig, PlanarMagnetometer, PlanarNavigator,
+    PlanarPose, PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, Vec3, WheelRates,
 };
 use strapdown_physics::{
-    BodyState, DifferentialRover, GnssErrors, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
-    SimulatedPlant,
+    BodyState, DifferentialRover, GnssErrors, ImuErrors, MagErrors, OdometryErrors, RoverConfig, Seed, SensorErrors,
+    SensorSuite, SimulatedPlant,
 };
 
 use crate::geometry::Place;
@@ -57,8 +57,17 @@ pub struct GnssReceiver {
     pub delay: Micros,
 }
 
+/// A magnetometer on a robot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Magnetometer {
+    /// Its errors and how often it measures.
+    pub errors: MagErrors,
+    /// The Earth's field around the robot, which the estimator knows, too.
+    pub field: Vec3<Ned, MagneticField>,
+}
+
 /// What shows a robot how it moves, with the errors of each: an IMU, up to two odometry sensors, or any mix of them. Outdoors, a GNSS
-/// receiver can show it where it is.
+/// receiver can show it where it is, and a magnetometer where it points.
 ///
 /// # Examples
 ///
@@ -82,6 +91,8 @@ pub struct MotionSensors {
     /// The GNSS receiver. It says nothing about a place that is nowhere on the Earth, so with one the floor has to be
     /// [there](LidarRobot::on_plane).
     pub gnss: Option<GnssReceiver>,
+    /// The magnetometer. Buildings are simulated without steel, so in one it does better than a real one.
+    pub mag: Option<Magnetometer>,
 }
 
 impl MotionSensors {
@@ -92,6 +103,7 @@ impl MotionSensors {
             imu: None,
             odometry: [Some(encoders()), None],
             gnss: None,
+            mag: None,
         }
     }
 
@@ -128,6 +140,7 @@ impl MotionSensors {
         let lever_arm = self.gnss.map_or_else(Vec3::zeros, |gnss| gnss.errors.lever_arm);
         let config = PlanarConfig {
             gnss_lever_arm: lever_arm,
+            magnetometer: self.mag.map(|mag| PlanarMagnetometer::new(mag.field)),
             ..PlanarConfig::new(plane)
         };
         let config = self.imu.map_or(config, |imu| PlanarConfig {
@@ -156,6 +169,7 @@ impl MotionSensors {
             odometry: self.odometry,
             gnss: self.gnss.map(|gnss| gnss.errors),
             gnss_delay: self.gnss.map_or(Micros(0), |gnss| gnss.delay),
+            mag: self.mag.map(|mag| mag.errors),
             ..SensorErrors::new(self.imu.unwrap_or_else(ImuErrors::bmi088))
         };
         SensorSuite::new(errors, seed)
@@ -322,6 +336,7 @@ impl LidarRobot {
         sensors.check_on(&plane)?;
         let config = RoverConfig {
             imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
+            magnetic_field: sensors.mag.map(|mag| mag.field),
             ..RoverConfig::new(plane, wheels)
         };
         let sensors = sensors.suite(seed)?;

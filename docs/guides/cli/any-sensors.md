@@ -134,8 +134,7 @@ the times count from the take-off:
 - **With an unknown heading, it sets out in any direction.** In 16 simulated flights without wind and with GNSS, it was told a heading that was off
   by 104 degrees. All found their heading once they moved, and landed. Until then, a fixed-wing was up to 57 m away from where it took itself to
   be.
-- **A robot on wheels can't use a magnetometer or a barometer yet,** and needs its lidar and something that shows how it moves. An aircraft in a local frame has no use for visual
-  odometry yet.
+- **A robot on wheels needs its lidar and something that shows how it moves.** It takes the ground to be level, so a barometer is refused.
 - **A recording from real hardware needs an IMU**, and to navigate also a receiver, motion capture or a stated place. See
   [Record real sensors](../vehicle/hardware.md).
 

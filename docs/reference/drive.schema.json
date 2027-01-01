@@ -674,6 +674,15 @@
           },
           "description": "The simulated rooms, with their random numbers.",
           "properties": {
+            "date": {
+              "default": null,
+              "description": "The day of the drive, for the [Earth's magnetic field](strapdown_cli::magnetic_field). Only a robot with a magnetometer\nneeds it.\nUnit: calendar date. Default: omitted; required with `[sensors.mag]`.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "gnss_outage": {
               "anyOf": [
                 {
@@ -935,7 +944,7 @@
         },
         "gnss_lasting_error_ned_m": {
           "default": null,
-          "description": "How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres.\nThe estimator adds it to the uncertainty of the position that it states, and does nothing else with it. `None` is what\nthe receiver [states of its fixes](LastingGnssError::AsStated), and zeros are right for a simulated receiver whose errors are\nnew in every fix.",
+          "description": "How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres.\nThe estimator adds it to the uncertainty of the position that it states, and does nothing else with it. `None` is what\nthe receiver [states of its fixes](LastingGnssError::AsStated), and zeros are right for a simulated receiver whose errors are\nnew in every fix.\n\nWith several receivers, each navigator of the [`scheme`](Self::scheme) takes it for the error of all of its receivers\ntogether. If `n` of them share a navigator and go wrong independently, that is the error of one over the root of `n`.",
           "items": {
             "format": "double",
             "type": "number"

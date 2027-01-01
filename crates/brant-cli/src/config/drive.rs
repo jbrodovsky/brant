@@ -9,7 +9,7 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ArmingConfig, ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FailsafeConfig, FrameKind,
+    ArmingConfig, ConfigError, Date, DriveRouteConfig, EstimatorConfig, EstimatorSection, FailsafeConfig, FrameKind,
     HasEstimator, ImuChipConfig, KnownStartConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig,
     MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, parts,
     read_file_and,
@@ -35,7 +35,7 @@ use crate::extension::{Extended, Extension};
 /// };
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
-/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None, gnss_outage: None };
+/// config.source = DriveSource::Simulator { seed: 7, date: None, rooms: None, surroundings: None, gnss_outage: None };
 /// config.sensors = Some(SensorsConfig {
 ///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
 ///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
@@ -150,6 +150,7 @@ impl DriveFile {
         Self {
             source: DriveSource::Simulator {
                 seed: 1,
+                date: None,
                 rooms: None,
                 surroundings: None,
                 gnss_outage: None,
@@ -460,6 +461,11 @@ pub enum DriveSource {
         /// Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.
         /// Unit: none (dimensionless or a table). Default: required.
         seed: u64,
+        /// The day of the drive, for the [Earth's magnetic field](strapdown_cli::magnetic_field). Only a robot with a magnetometer
+        /// needs it.
+        #[serde(default)]
+        /// Unit: calendar date. Default: omitted; required with `[sensors.mag]`.
+        date: Option<Date>,
         /// The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the
         /// program runs. `None` is the [office](brant_world::FloorPlan::office) that comes with it.
         #[serde(default)]
