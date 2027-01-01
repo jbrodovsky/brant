@@ -300,7 +300,7 @@ impl Graph {
         seen
     }
 
-    fn believed_loops(&self) -> impl Iterator<Item = &Link> {
+    pub(crate) fn believed_loops(&self) -> impl Iterator<Item = &Link> {
         self.loops.iter().filter(|link| self.weight(link) > 0.5)
     }
 
