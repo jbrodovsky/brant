@@ -146,9 +146,9 @@ several_sensors!("four", FourSensors, FourSensorsInput, EachOfFour, first: A, se
 ///
 /// ```
 /// use brant::blocks::{Block, diagram};
-/// use brant::strapdownstrapdown::estimate::covariance::Dense;
-/// use brant::strapdownstrapdown::estimate::gaussian::Ekf;
-/// use brant::strapdownstrapdown::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant::strapdown::estimate::covariance::Dense;
+/// use brant::strapdown::estimate::gaussian::Ekf;
+/// use brant::strapdown::estimate::model::{LinearMeasurement, LinearProcess};
 /// use brant::blocks::estimation::Estimator;
 /// use brant::strapdown::nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
 ///
@@ -207,9 +207,9 @@ pub type Estimator<F, P, H> = SensorFusion<F, P, OneSensor<H>>;
 ///
 /// ```
 /// use brant::blocks::{Block, diagram};
-/// use brant::strapdownstrapdown::estimate::covariance::Dense;
-/// use brant::strapdownstrapdown::estimate::gaussian::Ekf;
-/// use brant::strapdownstrapdown::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant::strapdown::estimate::covariance::Dense;
+/// use brant::strapdown::estimate::gaussian::Ekf;
+/// use brant::strapdown::estimate::model::{LinearMeasurement, LinearProcess};
 /// use brant::blocks::estimation::{SensorFusion, TwoSensors};
 /// use brant::strapdown::nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
 ///
@@ -399,9 +399,9 @@ pub struct Detailed<X, C, I> {
 ///
 /// ```
 /// use brant::blocks::Block;
-/// use brant::strapdownstrapdown::estimate::covariance::Dense;
-/// use brant::strapdownstrapdown::estimate::gaussian::Ekf;
-/// use brant::strapdownstrapdown::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant::strapdown::estimate::covariance::Dense;
+/// use brant::strapdown::estimate::gaussian::Ekf;
+/// use brant::strapdown::estimate::model::{LinearMeasurement, LinearProcess};
 /// use brant::blocks::estimation::{DetailedEstimator, SensorFusion, TwoSensors, TwoSensorsInput};
 /// use brant::strapdown::nalgebra::{Matrix1, Vector1};
 ///
@@ -421,7 +421,7 @@ pub struct Detailed<X, C, I> {
 /// assert!((known.covariance.x - 0.5_f64).abs() < 1e-12);
 /// assert_eq!(known.innovation.first.map(|innovation| innovation.value.x), Some(2.0));
 /// assert_eq!(known.innovation.second, None);
-/// # Ok::<(), brant::strapdownstrapdown::estimate::FilterError>(())
+/// # Ok::<(), brant::strapdown::estimate::FilterError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DetailedEstimator<F, P, S>(pub SensorFusion<F, P, S>);
