@@ -136,6 +136,17 @@ fn no_summary_replaces_an_output_of_the_run() {
         assert!(said.contains("choose a separate path"), "{arguments:?} {json}: {said}");
         assert!(!folder.join(json).exists(), "{arguments:?} {json}");
     };
+    let text = fs::read_to_string(example()).unwrap();
+    let (head, _) = text.split_once("[[leg]]").unwrap();
+    let mission = "[[item]]\nkind = \"take-off\"\nheight_m = 5.0\n[[item]]\nkind = \"land\"\n";
+    fs::write(folder.join("short.toml"), mission).unwrap();
+    let camera = "[sensors.camera]\nwidth_px = 16\nheight_px = 12\n[mission]\nfile = \"short.toml\"\n[output]\nfolder = \"out\"\n";
+    fs::write(folder.join("camera.toml"), format!("{head}\n{camera}")).unwrap();
+    for name in ["pictures.csv", "camera.toml", "000001.jpg"] {
+        for pictures in ["camera", "failed-camera"] {
+            refused(&["fly", "camera.toml", "-o", "out"], &format!("out/{pictures}/{name}"));
+        }
+    }
     let other = |name: &str| example().replace("multirotor.toml", name);
     for name in ["drive.mcap", "track.svg", "map.yaml", "map.pgm", "map.record"] {
         refused(&["drive", &other("drive.toml"), "-o", "out"], &format!("out/{name}"));

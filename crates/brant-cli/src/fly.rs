@@ -82,6 +82,7 @@ use strapdown_cli::log::FlightTruth;
 pub use crate::size::Size;
 pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
+pub(crate) use film::FOLDERS as PICTURE_FOLDERS;
 pub use flight_record::{ActuatorSettings, FlightRecord};
 pub use imu_failure::ImuFailures;
 pub(crate) use mission_total::what_it_does;
