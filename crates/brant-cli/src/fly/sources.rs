@@ -33,11 +33,13 @@ pub enum ErrorSource {
     /// How far off the estimator starts in the air. A mission from the ground has no such error: there, the vehicle works
     /// its start out with its sensors.
     Start,
+    /// What the [extension](crate::extension) of the program simulates, if it has errors.
+    Extension,
 }
 
 impl ErrorSource {
     /// Every one.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::AccelBias,
         Self::AccelNoise,
         Self::GyroBias,
@@ -49,6 +51,7 @@ impl ErrorSource {
         Self::SecondOdometry,
         Self::Lidar,
         Self::Start,
+        Self::Extension,
     ];
 
     /// What a table calls it.
@@ -65,6 +68,7 @@ impl ErrorSource {
             Self::SecondOdometry => "second odometry",
             Self::Lidar => "lidar",
             Self::Start => "start in the air",
+            Self::Extension => "extension",
         }
     }
 
@@ -77,7 +81,7 @@ impl ErrorSource {
             Self::Mag => Some("sensors.mag"),
             Self::Odometry | Self::SecondOdometry => Some("sensors.odometry"),
             Self::Lidar => Some("sensors.lidar"),
-            Self::Start => None,
+            Self::Start | Self::Extension => None,
         }
     }
 

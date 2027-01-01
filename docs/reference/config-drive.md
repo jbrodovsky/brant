@@ -219,7 +219,7 @@ How a robot plans its way on the map, and how it drives along it.  It is what a 
 | `braking_m_s2` | number | `1.0` | m/s² | How fast it gets slower. It counts on this to stop in time, so take what it reaches on every floor. Unit: m/s². Default: `1.0`. |
 | `clearance_m` | number | `0.05` | m | How close the robot may come to walls and closed zones. Unit: metres. Default: `0.05`. |
 | `look_ahead_s` | number | `1.5` | s | How far ahead it follows each of them. The farther, the longer it takes to its goals: in the office, 3 s add about 6 s to each way. Unit: seconds. Default: `1.5`. |
-| `margin_m` | ["number","null"] | `null` | m | How much room to each side the robot prefers when it chooses a way. It goes through narrower places too, but takes a detour if that isn't much longer. `None` is 0.25 m, and 0.1 m while it sweeps the floor. Unit: metres. Default: omitted; see the description for its effect. |
+| `margin_m` | ["number","null"] | `null` | m | How much room to each side the robot prefers when it chooses a way. It goes through narrower places too, but takes a detour if that isn't much longer. `None` is 0.5 m, and 0.1 m while it sweeps the floor. Unit: metres. Default: omitted; see the description for its effect. |
 | `nearness_m` | number | `0.05` | m | It has arrived when it is this near to a goal. Unit: metres. Default: `0.05`. |
 | `patience_s` | number | `10.0` | s | How long it tries without getting nearer to a goal before it gives that up. Unit: seconds. Default: `10.0`. |
 | `replan_s` | number | `0.5` | s | How often it looks for a new way. Unit: seconds. Default: `0.5`. |

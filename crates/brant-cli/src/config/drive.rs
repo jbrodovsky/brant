@@ -240,17 +240,6 @@ impl DriveFile {
         parts::read_file::<DriveSections>(path)?.read_sensors(path, asked)
     }
 
-    /// Reads the config file at `path` with `number` in place of what it has under `key`, such as `estimator.imu_noise_scale`. In a list of sections,
-    /// such as the IMUs of `[[sensors.imu]]`, each gets the number.
-    ///
-    /// # Errors
-    ///
-    /// As [`read`](Self::read), and a [`ConfigError`] if there is no section for the key.
-    pub fn read_with(path: &Path, key: &str, number: f64) -> Result<Self, ConfigError> {
-        let file = parts::read_file_with::<DriveSections>(path, key, number)?;
-        file.read_sensors(path, None).map(|(config, _)| config)
-    }
-
     /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
     /// `extension` can take part and whose filter can have one of its [blocks](Extension::blocks). Also returns the table of the extension, if the file has it.
     ///
@@ -264,7 +253,17 @@ impl DriveFile {
         asked: Option<FrameKind>,
         extension: &dyn Extension,
     ) -> Result<Extended<Self>, ConfigError> {
-        let (file, table) = read_file_and::<DriveSections>(path, extension)?;
+        Self::read_as(path, None, asked, Some(extension))
+    }
+
+    /// The same with or without an `extension`, and with the `number` in place of what the file has under this key.
+    pub(crate) fn read_as(
+        path: &Path,
+        number: Option<(&str, f64)>,
+        asked: Option<FrameKind>,
+        extension: Option<&dyn Extension>,
+    ) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<DriveSections>(path, number, extension)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
     }

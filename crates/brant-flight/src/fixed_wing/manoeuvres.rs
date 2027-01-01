@@ -8,7 +8,7 @@
 //! | Loiter | It flies to a circle round the place, and along it to the right | When it has been on the circle for the time |
 //! | Climb | It climbs in a circle round the place | At its height |
 //! | Land | A circle, a slope against the wind, a flare. The [`landing`](super::landing) module has the details | It stands still |
-//! | Descend | It glides with the motor off and the wings level, and flares above the ground | It stands still |
+//! | Descend | It glides with the motor off and the wings level, and flares above the ground. If it doesn't know how fast it sinks, it sinks slowly with the motor on and doesn't flare: see the [`blind`](super::blind) module | It stands still |
 //!
 //! **Near the ground, an aircraft must not turn.** So whatever it is told, it first climbs straight ahead to the
 //! [turning height](FixedWingProcedures::turning_height). This is also what happens to a landing that is broken off by a
@@ -21,6 +21,7 @@ use orientate::vehicle::wrap_angle;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, length, time};
 
+use super::blind::BlindDescent;
 use super::landing::{Landing, Touchdown};
 use super::wind::Wind;
 use super::{FixedWing, FixedWingActuators, FixedWingCommand, FixedWingProcedures};
@@ -57,6 +58,7 @@ pub struct FixedWingMemory {
     on_the_circle_since: Option<Time>,
     landing: Option<Landing>,
     descent: Option<Touchdown>,
+    blind_descent: Option<BlindDescent>,
 }
 
 /// What [`Manoeuvres::fly`] returns.
@@ -156,6 +158,12 @@ impl FixedWingPilot {
 
     fn descend(&self, now: &Situation, memory: &mut FixedWingMemory) -> Told {
         let procedure = &self.procedures.landing;
+        if memory.descent.is_none() && now.doubts_sink_rate() {
+            memory.blind_descent.get_or_insert_default();
+        }
+        if let Some(descent) = &mut memory.blind_descent {
+            return descent.go_on(now, procedure);
+        }
         let airspeed = procedure.airspeed;
         let glide = Instruction::Command(FixedWingCommand::Glide { airspeed });
         memory
@@ -441,6 +449,7 @@ mod tests {
             setpoint: None,
             height_above_ground: None,
             height_deviation: meters(0.0),
+            sink_rate_deviation: Velocity::default(),
             start: point(0.0, 0.0, 0.0),
             start_heading: Angle::new::<angle::degree>(90.0),
             elapsed: seconds(elapsed),

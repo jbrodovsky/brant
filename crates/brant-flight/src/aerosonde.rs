@@ -99,6 +99,7 @@ fn landing() -> LandingProcedure {
         airspeed: meters_per_second(26.0),
         float: meters(30.0),
         touchdown_sink_rate: meters_per_second(0.4),
+        blind_sink_rate: meters_per_second(1.5),
         flare_time: seconds(1.3),
         latest_flare: meters(2.0),
         settling_time: seconds(0.5),

@@ -31,31 +31,7 @@ pub(super) fn attitude_law(
     pid: impl FnOnce(&AttitudeTuning) -> Result<AnyAttitudeLaw, ControlFault>,
 ) -> Result<AnyAttitudeLaw, FlightError> {
     let section = Section::new("[controller]");
-    let (attitude, rate, integral) = match *config {
-        ControllerConfig::Geometric {
-            attitude_gain_n_m_per_rad,
-            rate_gain_n_m_s_per_rad,
-        } => (attitude_gain_n_m_per_rad, rate_gain_n_m_s_per_rad, None),
-        ControllerConfig::Pid {
-            attitude_gain_n_m_per_rad,
-            rate_gain_n_m_s_per_rad,
-            integral_gain_n_m_per_rad,
-        } => (
-            attitude_gain_n_m_per_rad,
-            rate_gain_n_m_s_per_rad,
-            integral_gain_n_m_per_rad,
-        ),
-    };
-    let tuning = AttitudeTuning {
-        attitude: positive(&section, "attitude_gain_n_m_per_rad", attitude, limits.usual.attitude)?,
-        rate: positive(&section, "rate_gain_n_m_s_per_rad", rate, limits.usual.rate)?,
-        integral: match config {
-            ControllerConfig::Geometric { .. } => 0.0,
-            ControllerConfig::Pid { .. } => {
-                not_negative(&section, "integral_gain_n_m_per_rad", integral, limits.usual.integral)?
-            }
-        },
-    };
+    let tuning = tuning(config, &limits.usual)?;
     let (key, response) = limits.response;
     tuning.check(&limits.inertia_kg_m2, response).map_err(|_| {
         section.refuse(format!(
@@ -82,6 +58,36 @@ pub(super) fn attitude_law(
         ControllerConfig::Pid { .. } => pid(&tuning),
     };
     law.map_err(|fault| section.refuse(fault))
+}
+
+/// The gains that `config` states for the attitude controller, and where it states none, the `usual` ones of the vehicle.
+pub(super) fn tuning(config: &ControllerConfig, usual: &AttitudeTuning) -> Result<AttitudeTuning, FlightError> {
+    let section = Section::new("[controller]");
+    let (attitude, rate, integral) = match *config {
+        ControllerConfig::Geometric {
+            attitude_gain_n_m_per_rad,
+            rate_gain_n_m_s_per_rad,
+        } => (attitude_gain_n_m_per_rad, rate_gain_n_m_s_per_rad, None),
+        ControllerConfig::Pid {
+            attitude_gain_n_m_per_rad,
+            rate_gain_n_m_s_per_rad,
+            integral_gain_n_m_per_rad,
+        } => (
+            attitude_gain_n_m_per_rad,
+            rate_gain_n_m_s_per_rad,
+            integral_gain_n_m_per_rad,
+        ),
+    };
+    Ok(AttitudeTuning {
+        attitude: positive(&section, "attitude_gain_n_m_per_rad", attitude, usual.attitude)?,
+        rate: positive(&section, "rate_gain_n_m_s_per_rad", rate, usual.rate)?,
+        integral: match config {
+            ControllerConfig::Geometric { .. } => 0.0,
+            ControllerConfig::Pid { .. } => {
+                not_negative(&section, "integral_gain_n_m_per_rad", integral, usual.integral)?
+            }
+        },
+    })
 }
 
 /// How quickly the multirotor of a config responds.
