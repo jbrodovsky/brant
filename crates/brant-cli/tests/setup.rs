@@ -338,6 +338,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
             "sensors",
             "sensors.imu",
             "sensors.gnss",
+            "sensors.mag",
             "navigation.start",
             "source.gnss",
             "source.imu",
@@ -360,6 +361,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     assert_eq!((options.zones.len(), config.zones.len()), (1, 0));
     let outdoors = DriveConfig::try_from(&with(&|section, _| section == "sensors.gnss")).unwrap();
     assert!(config.motion.gnss.is_none() && outdoors.motion.gnss.is_some());
+    assert!(with(&|section, _| section == "sensors.mag").sensors.unwrap().mag.is_some());
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
     let default = ImuConfig::default();
