@@ -36,6 +36,9 @@ have none until the vehicle is armed.
 `RunStart::kind` says whether the vehicle flies, drives or sails. If your extension isn't made for one of them, return an error from
 `begin`.
 
+`RunStart::has_errors` is `false` in some runs of `brant doctor budget`, which finds out what each sensor costs. If you simulate a sensor, leave
+its noise and its offsets out then, and state the same uncertainty as ever.
+
 ### Make it a program
 
 `cli::run` is the whole command line of `brant`, so your program takes the same commands and options:
@@ -88,8 +91,9 @@ A flight, a drive or a trip whose config doesn't have the table is the same as w
 
 ## Limits
 
-- Only `brant fly`, `brant drive` and `brant sail` can be extended. `brant doctor states`, `settings` and `timing` pass over the table, and the
-  other commands refuse it.
+- `brant fly`, `brant drive`, `brant sail` and the studies of `brant doctor` can be extended: `budget`, `consistency`, `sensitivity` and
+  `observe`. The studies make many runs at the same time and call `begin` for each, so keep nothing in the extension that one run
+  would change for another. `brant doctor states`, `settings` and `timing` pass over the table, and the other commands refuse it.
 - A program has one extension.
 - What your extension adds is its own. The outages of the config (`gnss_outage`, `mag_outage`) and the hidden height of a room are
   applied before it gets a step, so a fix that it adds during an outage reaches the autopilot, while the summary still names the outage.

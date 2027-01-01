@@ -6,10 +6,16 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
+use brant_cli::budget::BudgetConfig;
 use brant_cli::consistency::{ConsistencyStudy, consistency, sensitivity};
-use brant_cli::study::{StudyConfig, StudyError};
+use brant_cli::extension::{Cause, Extension, Participant, RunKind, RunStart, Step, Table};
+use brant_cli::fly::ErrorSource;
+use brant_cli::study::{Study, StudyError};
 use serde_json::Value;
+use strapdown::uom::si::length::meter;
+use strapdown::{Ecef, Position, SensorSample, Vec3};
 
 /// A config in a folder of its own, made from an example.
 fn config(name: &str, example: &str, changes: &[(&str, &str)]) -> PathBuf {
@@ -48,7 +54,7 @@ fn trip(name: &str) -> PathBuf {
 }
 
 fn studied(path: &Path, runs: u32) -> ConsistencyStudy {
-    consistency(&StudyConfig::read(path).unwrap(), runs).unwrap()
+    consistency(&Study::read(path, None).unwrap(), runs).unwrap()
 }
 
 /// A flight, a trip and a drive all give errors over time with what the estimator says of them.
@@ -85,7 +91,7 @@ fn the_same_seeds_give_the_same_study() {
 #[test]
 fn a_filter_told_too_little_noise_is_found_out() {
     let path = config("sensitivity", "multirotor.toml", &[]);
-    let result = sensitivity(&path, "estimator.imu_noise_scale", &[0.5, 5.0], 4).unwrap();
+    let result = sensitivity(&path, "estimator.imu_noise_scale", &[0.5, 5.0], 4, None).unwrap();
     let attitude = |index: usize| result.points[index].study.as_ref().unwrap().ratios().unwrap()[2];
     assert!(attitude(0) > 3.0 && attitude(1) < 1.5, "{result}");
     assert_eq!(result.most_consistent().unwrap().number, 5.0);
@@ -97,10 +103,10 @@ fn a_filter_told_too_little_noise_is_found_out() {
 #[test]
 fn what_has_no_study_says_why() {
     let path = flight("refused");
-    let read = StudyConfig::read(&path).unwrap();
+    let read = Study::read(&path, None).unwrap();
     assert!(matches!(consistency(&read, 0), Err(StudyError::NoRuns)));
 
-    let refused = |key: &str, number: f64| sensitivity(&path, key, &[number], 1).unwrap_err().to_string();
+    let refused = |key: &str, number: f64| sensitivity(&path, key, &[number], 1, None).unwrap_err().to_string();
     let no_section = refused("nothing.number", 1.0);
     assert!(
         no_section.contains("there is no section for `nothing.number`"),
@@ -110,7 +116,7 @@ fn what_has_no_study_says_why() {
     assert!(no_key.contains("nothing"), "{no_key}");
 
     let commanded = config("commanded", "qgroundcontrol.toml", &[]);
-    assert!(matches!(StudyConfig::read(&commanded), Err(StudyError::GroundStation)));
+    assert!(matches!(Study::read(&commanded, None), Err(StudyError::GroundStation)));
 }
 
 /// The commands print the study, and write it as JSON and as a page. They leave the output folder of the config alone.
@@ -195,4 +201,99 @@ fn the_commands_write_what_they_print() {
     let (is_fine, _, problem) = run(&["consistency", "config.toml", "--json", "config.toml"]);
     assert!(!is_fine, "{problem}");
     assert!(!folder.join("never-written").exists());
+}
+
+/// A receiver that stands `north_m` too far north, and what it was told of each run.
+#[derive(Default)]
+struct Shift(Mutex<Vec<(RunKind, u64, bool)>>);
+
+struct Shifted {
+    by: Vec3<Ecef, Position>,
+}
+
+impl Extension for Shift {
+    fn name(&self) -> &'static str {
+        "shift"
+    }
+
+    fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        self.0.lock().unwrap().push((start.kind, start.seed, start.has_errors));
+        let north_m: f64 = table.get("north_m").ok_or("no north_m")?.clone().try_into()?;
+        let north_m = if start.has_errors { north_m } else { 0.0 };
+        let place = |north_m| start.plane.to_ecef(&Vec3::north_east_down::<meter>(north_m, 0.0, 0.0));
+        Ok(Box::new(Shifted {
+            by: place(north_m) - place(0.0),
+        }))
+    }
+}
+
+impl Participant for Shifted {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        for event in &mut *step.events {
+            if let SensorSample::Gnss(fix) = &mut event.sample {
+                fix.position = fix.position + self.by;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn shifted(path: &Path) -> PathBuf {
+    let text = fs::read_to_string(path).unwrap();
+    fs::write(path, format!("{text}\n[shift]\nnorth_m = 20.0\n")).unwrap();
+    path.to_owned()
+}
+
+/// Each run of a study has the extension of the program in it, with the seed of that run.
+#[test]
+fn an_extension_takes_part_in_every_run_of_a_study() {
+    let drive = config("extended_drive", "drive.toml", &[]);
+    let kinds = [RunKind::Flight, RunKind::Trip, RunKind::Drive];
+    for (path, kind) in [flight("extended_flight"), trip("extended_trip"), drive]
+        .iter()
+        .zip(kinds)
+    {
+        let shift = Shift::default();
+        consistency(&Study::read(&shifted(path), Some(&shift)).unwrap(), 2).unwrap();
+        let mut runs = shift.0.into_inner().unwrap();
+        runs.sort_by_key(|(_, seed, _)| *seed);
+        assert_eq!(runs, [(kind, 1, true), (kind, 2, true)]);
+        // Without the program that knows the table, it is a mistake in the config.
+        let error = Study::read(path, None).unwrap_err().to_string();
+        assert!(error.contains("shift"), "{error}");
+    }
+}
+
+/// A key of the extension is one like any other.
+#[test]
+fn the_numbers_of_an_extension_have_a_study() {
+    let path = shifted(&flight("extended_sensitivity"));
+    let shift = Shift::default();
+    let result = sensitivity(&path, "shift.north_m", &[0.0, 20.0], 2, Some(&shift)).unwrap();
+    let position = |index: usize| {
+        let study = result.points[index].study.as_ref().unwrap();
+        study.over_the_run().unwrap().errors.position.value
+    };
+    assert!(position(1) > 15.0 && position(0) < 5.0, "{result}");
+}
+
+/// What the extension gets wrong is a source of errors beside those of the sensors.
+#[test]
+fn a_budget_has_what_an_extension_costs() {
+    let path = shifted(&flight("extended_budget"));
+    let shift = Shift::default();
+    let read = BudgetConfig::read_extended(&path, &shift).unwrap();
+    let budget = read.config.run_extended(2, &shift, read.table.unwrap()).unwrap();
+    let [first, others @ ..] = budget.parts.as_slice() else {
+        panic!("{budget}");
+    };
+    assert_eq!(first.source, ErrorSource::Extension, "{budget}");
+    assert!(first.alone.value > 15.0 && budget.without_any.value < 1.0, "{budget}");
+    assert!(others.iter().all(|part| part.alone.value < 5.0), "{budget}");
+    // Without it, nothing is said of it.
+    let plain = BudgetConfig::read(&flight("plain_budget")).unwrap().run(1).unwrap();
+    assert!(
+        plain.parts.iter().all(|part| part.source != ErrorSource::Extension),
+        "{plain}"
+    );
 }

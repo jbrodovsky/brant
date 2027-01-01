@@ -15,7 +15,9 @@ use crate::config::{
     looks_like_drive, looks_like_sail, table_of,
 };
 use crate::drive::{DriveConfig, DriveError};
+use crate::extension::{Extended, Extension};
 use crate::fly::{FlightError, Medium, Orders, Sources, boat, check_with, file_names, orders_of, run_with};
+use crate::participation::Guest;
 use crate::score::Score;
 
 /// Why a config can't be studied.
@@ -71,37 +73,72 @@ pub enum StudyConfig {
     Drive(Box<DriveFile>),
 }
 
-impl StudyConfig {
-    /// Reads the config file at `path`.
+/// A config to study, with the [extension](crate::extension) of the program, which takes part in each run if the config has its table.
+#[derive(Clone, Debug)]
+pub struct Study<'a> {
+    config: StudyConfig,
+    guest: Option<Guest<'a>>,
+}
+
+impl<'a> Study<'a> {
+    /// Reads the config file at `path`, in which the `extension` can have a table and a [block](crate::extension::BlockKind) of states.
     ///
     /// # Errors
     ///
     /// Returns a [`StudyError`] if the config can't be read or isn't that of a simulation.
-    pub fn read(path: &Path) -> Result<Self, StudyError> {
-        let kind = StudyKind::of(path)?;
-        let config = match kind {
-            StudyKind::Flight => Self::Flight(Box::new(FlightConfig::read(path)?)),
-            StudyKind::Sail => Self::Sail(Box::new(SailConfig::read(path)?)),
-            StudyKind::Drive => Self::Drive(Box::new(DriveFile::read(path)?)),
-        };
-        config.check_source()
+    pub fn read(path: &Path, extension: Option<&'a dyn Extension>) -> Result<Self, StudyError> {
+        Self::read_as(path, None, extension)
     }
 
-    /// Reads the config file at `path` with `number` in place of what it has under `key`, such as `estimator.imu_noise_scale`.
+    /// Reads the config file at `path` with `number` in place of what it has under `key`, such as `estimator.imu_noise_scale`. It can also be a key
+    /// of the `extension`.
     ///
     /// # Errors
     ///
     /// As [`read`](Self::read), and if the config has no section for the key, or can't use the number there.
-    pub fn read_with(path: &Path, key: &str, number: f64) -> Result<Self, StudyError> {
-        let kind = StudyKind::of(path)?;
-        let config = match kind {
-            StudyKind::Flight => Self::Flight(Box::new(FlightConfig::read_with(path, key, number)?)),
-            StudyKind::Sail => Self::Sail(Box::new(SailConfig::read_with(path, key, number)?)),
-            StudyKind::Drive => Self::Drive(Box::new(DriveFile::read_with(path, key, number)?)),
-        };
-        config.check_source()
+    pub fn read_with(
+        path: &Path,
+        key: &str,
+        number: f64,
+        extension: Option<&'a dyn Extension>,
+    ) -> Result<Self, StudyError> {
+        Self::read_as(path, Some((key, number)), extension)
     }
 
+    fn read_as(
+        path: &Path,
+        number: Option<(&str, f64)>,
+        extension: Option<&'a dyn Extension>,
+    ) -> Result<Self, StudyError> {
+        let (config, table) = match StudyKind::of(path)? {
+            StudyKind::Flight => {
+                let Extended { config, table, .. } = FlightConfig::read_as(path, number, None, extension)?;
+                (StudyConfig::Flight(Box::new(config)), table)
+            }
+            StudyKind::Sail => {
+                let Extended { config, table, .. } = SailConfig::read_as(path, number, None, extension)?;
+                (StudyConfig::Sail(Box::new(config)), table)
+            }
+            StudyKind::Drive => {
+                let Extended { config, table, .. } = DriveFile::read_as(path, number, None, extension)?;
+                (StudyConfig::Drive(Box::new(config)), table)
+            }
+        };
+        Ok(Self {
+            config: config.check_source()?,
+            guest: extension
+                .zip(table)
+                .map(|(extension, table)| Guest { extension, table }),
+        })
+    }
+
+    /// What is simulated.
+    pub const fn config(&self) -> &StudyConfig {
+        &self.config
+    }
+}
+
+impl StudyConfig {
     /// The config, if its source is a simulator and nobody commands the vehicle.
     fn check_source(self) -> Result<Self, StudyError> {
         let (is_simulated, is_commanded) = match &self {
@@ -211,17 +248,21 @@ pub(crate) struct RunWithoutErrors {
 }
 
 /// Runs `config` once with sensors that have no errors, and its results in `folder`.
-pub(crate) fn without_errors(config: &StudyConfig, folder: &Path) -> Result<RunWithoutErrors, StudyError> {
-    let ready = Ready::new(config)?;
-    let seed = config.first_seed();
+pub(crate) fn without_errors(study: &Study<'_>, folder: &Path) -> Result<RunWithoutErrors, StudyError> {
+    let ready = Ready::new(&study.config)?;
+    let seed = study.config.first_seed();
+    let guest = study.guest.as_ref();
     let (summary, medium) = match &ready {
         Ready::Flight(config, orders) => {
             let config = with_seed(config, seed, folder);
-            (run_with(&config, Sources::None, orders.clone())?, Medium::Air)
+            (run_with(&config, Sources::None, orders.clone(), guest)?, Medium::Air)
         }
         Ready::Sail(config, orders) => {
             let config = trip_with_seed(config, seed, folder);
-            (boat::run_with(&config, Sources::None, orders.clone())?, Medium::Water)
+            (
+                boat::run_with(&config, Sources::None, orders.clone(), guest)?,
+                Medium::Water,
+            )
         }
         Ready::Drive(_) => return Err(StudyError::OtherFilter),
     };
@@ -260,24 +301,25 @@ impl<'a> Ready<'a> {
         })
     }
 
-    /// The run with this `seed`, with its results in `folder`.
-    fn run(&self, seed: u64, folder: &Path) -> Result<Score, String> {
+    /// The run with this `seed`, in which the `guest` takes part, with its results in `folder`.
+    fn run(&self, seed: u64, folder: &Path, guest: Option<&Guest<'_>>) -> Result<Score, String> {
         match self {
             Self::Flight(config, orders) => {
                 let config = with_seed(config, seed, folder);
-                let summary = run_with(&config, Sources::All, orders.clone());
+                let summary = run_with(&config, Sources::All, orders.clone(), guest);
                 summary.map(|summary| summary.score).map_err(|error| error.to_string())
             }
             Self::Sail(config, orders) => {
                 let config = trip_with_seed(config, seed, folder);
-                let summary = boat::run_with(&config, Sources::All, orders.clone());
+                let summary = boat::run_with(&config, Sources::All, orders.clone(), guest);
                 summary.map(|summary| summary.score).map_err(|error| error.to_string())
             }
             Self::Drive(config) => {
                 let mut config = config.as_ref().clone();
                 config.seed = seed;
                 folder.clone_into(&mut config.output.folder);
-                let summary = crate::drive::run(&config).map_err(|error| error.to_string())?;
+                let summary =
+                    crate::drive::run_from(&config, Sources::All, guest).map_err(|error| error.to_string())?;
                 match summary.stopped {
                     Some(why) => Err(format!("the drive was over early: {why}")),
                     None => Ok(summary.score),
@@ -311,20 +353,20 @@ pub(crate) fn trip_with_seed(config: &SailConfig, next_seed: u64, folder: &Path)
     copy
 }
 
-/// Runs `config` with so many seeds, from its own on, on all cores of the computer. The result is the same with any number of these. The output folder
+/// Runs the config of `study` with so many seeds, from its own on, on all cores of the computer. The result is the same with any number of these. The output folder
 /// of the config is left alone.
-pub(crate) fn run_many(config: &StudyConfig, runs: u32) -> Result<Vec<StudyRun>, StudyError> {
+pub(crate) fn run_many(study: &Study<'_>, runs: u32) -> Result<Vec<StudyRun>, StudyError> {
     if runs == 0 {
         return Err(StudyError::NoRuns);
     }
-    let ready = Ready::new(config)?;
-    let first = config.first_seed();
+    let ready = Ready::new(&study.config)?;
+    let first = study.config.first_seed();
     let seeds: Vec<_> = (0..runs).map(|run| first.wrapping_add(u64::from(run))).collect();
     in_parallel(&seeds, |seed| {
         let folder = OwnFolder::new();
         Ok(StudyRun {
             seed: *seed,
-            result: ready.run(*seed, folder.path()),
+            result: ready.run(*seed, folder.path(), study.guest.as_ref()),
         })
     })
 }
