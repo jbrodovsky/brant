@@ -2,7 +2,7 @@
 
 use brant::map::{LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid};
 use brant::world::position;
-use strapdown::nalgebra::{Matrix3, Vector3};
+use strapdown::nalgebra::{Matrix2, Matrix3, SymmetricEigen, Vector3};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
@@ -34,6 +34,9 @@ const UNUSED_FOR: Micros = Micros(10_000_000);
 /// After that, the map has to be within so many standard deviations of where GNSS has the robot, and this much more, in metres. Or else the robot
 /// has taken one place for another that looks like it.
 const AGREES: (f64, f64) = (3.0, 0.5);
+
+/// The deviation of a position that says nothing new, in metres.
+const NO_NEWS: f64 = 100.0;
 
 /// With which settings it does that.
 #[derive(Debug, Clone, Copy)]
@@ -186,17 +189,30 @@ impl Finder {
         }
     }
 
+    /// What the last scan alone says of where the robot is on the map. `None` if it says nothing.
+    ///
+    /// Where the lidar sees too little, a [`Mapper`] goes on by the motion of the robot. The navigation has that motion already, and would take it
+    /// for something new if it got it once more as a place on the map.
+    pub(super) fn shown(&self) -> Option<Located> {
+        let located = self.located()?;
+        let unseen = match self {
+            Self::Mapping { mapper, .. } => mapper.unseen()?,
+            Self::OnAMap { .. } => Matrix3::zeros(),
+        };
+        Some(Located {
+            covariance: located.covariance + unseen,
+            ..located
+        })
+    }
+
     /// How far the robot may be from where its map has it, because it came over open ground where its lidar saw too little. That is the
-    /// standard deviation of north and east together.
+    /// covariance of north, east and heading, in metres and radians.
     ///
     /// Without GNSS that makes no difference: then the map is all that says where things are, and the robot goes by it.
-    pub(super) fn drift(&self) -> Length {
+    pub(super) const fn adrift(&self) -> Matrix3<f64> {
         match self {
-            Self::Mapping { mapper, .. } => {
-                let covariance = mapper.adrift();
-                Length::new::<meter>((covariance.m11 + covariance.m22).sqrt())
-            }
-            Self::OnAMap { .. } => Length::default(),
+            Self::Mapping { mapper, .. } => mapper.adrift(),
+            Self::OnAMap { .. } => Matrix3::new(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
         }
     }
 
@@ -229,6 +245,27 @@ impl Finder {
             Self::OnAMap { map, .. } => map,
         })
     }
+}
+
+/// What `shown` says that a navigation which is `known_to` this covariance of north and east doesn't know yet, if the map itself is `adrift`.
+///
+/// Every fix has the same error of the map in it, and the navigation takes them for independent. So after ten of them, it would be three times as sure
+/// as the map is. With this, it gets as sure as the map and no surer.
+pub(super) fn news(shown: &Located, adrift: &Matrix3<f64>, known_to: &Matrix2<f64>) -> Located {
+    if *adrift == Matrix3::zeros() {
+        return *shown;
+    }
+    let mut covariance = shown.covariance + adrift;
+    let on_map = covariance.fixed_view::<2, 2>(0, 0).into_owned();
+    let [on_map, known] = [on_map, *known_to].map(|covariance| covariance.try_inverse().unwrap_or_default());
+    let more = SymmetricEigen::new(on_map - known);
+    let variances = more
+        .eigenvalues
+        .map(|information| 1.0 / information.max(1.0 / (NO_NEWS * NO_NEWS)));
+    let position = more.eigenvectors * Matrix2::from_diagonal(&variances) * more.eigenvectors.transpose();
+    covariance.fixed_view_mut::<2, 2>(0, 0).copy_from(&position);
+    // The errors of position and heading belong together, but a fix has each of them for itself.
+    Located { covariance, ..*shown }
 }
 
 impl Fixes {
@@ -264,7 +301,7 @@ impl Fixes {
     ///
     /// As long as a drifted map holds the navigation, it can reject even good fixes. So GNSS has [`UNUSED_FOR`] without the map to get in.
     /// If the navigation still uses none of its positions then, they don't count.
-    fn has_gnss(&self, now: Micros) -> bool {
+    pub(super) fn has_gnss(&self, now: Micros) -> bool {
         let is_within =
             |time: Option<Micros>, limit| time.is_some_and(|time| now.since(time).is_none_or(|age| age <= limit));
         let has_had_its_chance = self.prefers_gnss && !is_within(self.used_at.max(self.preferred_at), UNUSED_FOR);
@@ -313,9 +350,9 @@ impl Fixes {
 
 #[cfg(test)]
 mod tests {
-    use super::Fixes;
+    use super::{Fixes, news};
     use brant::map::Located;
-    use strapdown::nalgebra::Matrix3;
+    use strapdown::nalgebra::{Matrix2, Matrix3, Vector3};
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length::meter;
     use strapdown::{MeasurementKind, MeasurementReport, Micros, Outcome, PlanarPose, TangentPlane};
@@ -406,6 +443,26 @@ mod tests {
         assert!((33..=43).all(|second| !trusts(second, Outcome::Rejected, 1.5)));
         assert!(trusts(44, Outcome::Rejected, 1.5));
         assert!((45..=99).all(|second| !trusts(second, Outcome::Forced, 1.5)));
+    }
+
+    /// The map may be off by 2 cm beside its walls, and by 30 cm along north and 10 cm along east with them.
+    #[test]
+    fn many_fixes_of_a_drifted_map_make_nobody_surer_than_the_map_is() {
+        let shown = Located {
+            pose: at(1.0),
+            covariance: Matrix3::from_diagonal(&Vector3::new(4e-4, 4e-4, 1e-4)),
+        };
+        let adrift = Matrix3::from_diagonal(&Vector3::new(0.09, 0.01, 0.0));
+        let mut known_to = Matrix2::from_diagonal_element(4.0);
+        for _ in 0..50 {
+            let fix = news(&shown, &adrift, &known_to);
+            assert_eq!(fix.pose, shown.pose);
+            let measured = fix.covariance.fixed_view::<2, 2>(0, 0).try_inverse().unwrap();
+            known_to = (known_to.try_inverse().unwrap() + measured).try_inverse().unwrap();
+        }
+        let expected = Matrix2::new(0.0904, 0.0, 0.0, 0.0104);
+        assert!((known_to - expected).norm() < 1e-4, "{known_to}");
+        assert_eq!(news(&shown, &Matrix3::zeros(), &known_to), shown);
     }
 
     #[test]

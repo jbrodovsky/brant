@@ -63,7 +63,8 @@
 //!
 //! It can have a [receiver](MotionSensors::gnss) if the drive has an [origin](DriveConfig::origin), because GNSS says where on the Earth
 //! something is. Its navigation takes in the fixes all the time. As soon as the map may have drifted by more than 25 cm, where
-//! no wall held it, the navigation goes by GNSS and no longer by the map, until the two agree again.
+//! no wall held it, the navigation goes by GNSS and no longer by the map, until the two agree again. Before that, it gets no surer of its
+//! place than the map is. Where a scan shows nothing, the map tells the navigation nothing either.
 //!
 //! A robot that leaves a building needs [`UnseenGround::Open`], or its guide refuses
 //! goals that aren't on the map.
@@ -126,7 +127,7 @@ pub use summary::{DockSummary, DriveSummary, FloorSummary, GoalSummary, GuardSum
 pub(crate) use summary::{why_gave_up, why_gave_up_dock};
 pub use sweep::{Area, Sweep};
 
-use finder::{Finder, Fixes, Tuning};
+use finder::{Finder, Fixes, Tuning, news};
 use pilot::Pilot;
 use recorder::Recorder;
 use summary::ErrorTotal;
@@ -736,14 +737,23 @@ impl<'a> Drive<'a> {
         }
         let corrections = self.finder.corrections();
         // The navigation believes the map before GNSS, so it gets nothing from a map that has drifted.
-        let drift = self.finder.drift();
+        let adrift = self.finder.adrift();
+        let drift = Length::new::<meter>((adrift.m11 + adrift.m22).sqrt());
         let here = self.pose_at(points.taken_at());
         let known_to = self.pilot.known_to();
-        let located = located.filter(|located| {
+        let is_trusted = located.is_some_and(|located| {
             self.fixes
                 .trusts(points.taken_at(), &located.pose, drift, &here, known_to)
         });
-        let fix = located.and_then(|located| self.fixes.next(points.taken_at(), &located, corrections));
+        let shown = self.finder.shown().filter(|_| is_trusted).map(|shown| {
+            // Without GNSS, the frame of the navigation is the map itself, wherever that is.
+            if self.fixes.has_gnss(points.taken_at()) {
+                news(&shown, &adrift, &self.pilot.position_covariance())
+            } else {
+                shown
+            }
+        });
+        let fix = shown.and_then(|shown| self.fixes.next(points.taken_at(), &shown, corrections));
         for sample in fix.into_iter().flatten() {
             let event = SensorEvent {
                 measured_at: points.taken_at(),
