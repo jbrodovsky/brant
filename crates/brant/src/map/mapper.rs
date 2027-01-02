@@ -1,6 +1,6 @@
 //! Makes a map and finds the robot on it at the same time.
 
-use strapdown::nalgebra::Matrix3;
+use strapdown::nalgebra::{Matrix3, Rotation2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::{centimeter, meter};
@@ -79,8 +79,9 @@ const NEXT_PLACE: (f64, f64) = (0.5, 0.5);
 const NEXT_SCAN: (f64, f64) = (0.1, 0.1);
 /// A wall this far away, in metres, moves by half a cell with the smallest turn that counts as a correction.
 const FAR: f64 = 5.0;
-/// The walls hold the robot if a scan shows its motion to these deviations in every direction, in metres and radians.
-const HELD: (f64, f64) = (0.1, 0.1);
+/// The walls hold the robot if a scan shows its motion to these deviations in every direction, in metres and radians. In a building, that is 3 to
+/// 5 mm. Between a few boxes in a yard it is 6 to 20 mm, and there the map slips by decimetres.
+const HELD: (f64, f64) = (0.006, 0.1);
 
 /// A place that was recognized so many places ago still counts as recognized now.
 const JUST_NOW: usize = 3;
@@ -121,6 +122,8 @@ pub struct Mapper {
     adrift: Uncertain,
     /// The same at each place, without where that was.
     adrift_at: Vec<Matrix3<f64>>,
+    /// What the last scan didn't show. `None` if it showed nothing.
+    unseen: Option<Matrix3<f64>>,
 }
 
 impl Mapper {
@@ -180,6 +183,8 @@ impl Mapper {
             corrections: 0,
             map: OccupancyGrid::new(config.grid)?,
             mapped: 0,
+            // Its first scan is where the map begins.
+            unseen: Some(Matrix3::zeros()),
         })
     }
 
@@ -252,6 +257,17 @@ impl Mapper {
             place: moved.place,
             covariance,
         });
+        self.unseen = motion.map(|motion| self.unseen_by(motion));
+    }
+
+    /// What the walls don't show of this motion, in the axes of the map. Zero if they hold the robot.
+    fn unseen_by(&self, motion: &ScanMotion) -> Matrix3<f64> {
+        if is_held(motion) {
+            return Matrix3::zeros();
+        }
+        // `adrift` has just gone to where the robot is now.
+        let axes = Rotation2::new(self.adrift.place.heading - motion.moved.heading.get::<radian>()).to_homogeneous();
+        axes * motion.covariance * axes.transpose()
     }
 
     /// Where the robot has recognized an earlier place, it is as sure of where it is as it was there, but for what the walls don't
@@ -325,6 +341,16 @@ impl Mapper {
     /// knows by how much those are in the wrong place on the map, until the robot recognizes a place where it was before.
     pub const fn adrift(&self) -> Matrix3<f64> {
         self.adrift.covariance
+    }
+
+    /// What the last scan didn't show of where the robot is beside the walls around it: a covariance of north, east and heading, in metres
+    /// and radians. `None` if it showed nothing at all.
+    ///
+    /// Zero between walls that hold the robot. Along a corridor, it is large in that direction, and on open ground there is none. What a
+    /// scan doesn't show, [`pose`](Self::pose) has from the other source of motion. An estimator that has that source already must not take it
+    /// for something new, or it becomes far too sure of itself.
+    pub const fn unseen(&self) -> Option<Matrix3<f64>> {
+        self.unseen
     }
 
     /// Where the robot is on the map, at the end of the last scan.

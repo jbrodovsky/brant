@@ -4,7 +4,7 @@
 
 use brant::map::{Cell, Mapper, MapperConfig, PoseHistory};
 use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall, navigator, position, seen_from};
-use strapdown::nalgebra::Vector2;
+use strapdown::nalgebra::{Matrix3, Vector2};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown::{Estimator, Micros, PlanarPose};
@@ -16,6 +16,8 @@ struct Drive {
     errors: Vec<f64>,
     /// How far it may have drifted by then where no walls held it: the standard deviation of north and east together, in metres.
     adrift: Vec<f64>,
+    /// What each scan left unseen of where it was, as the same deviation. `None` if it showed nothing.
+    unseen: Vec<Option<f64>>,
 }
 
 /// Drives through a building that nobody has a map of. The lidar sees this many metres far.
@@ -39,7 +41,7 @@ fn drive_with(seed: u64, plan: FloorPlan, way: &[Vector2<f64>], reach: f64) -> D
     let mut wheels = navigator(PlanarPose::default()).unwrap();
     let mut history = PoseHistory::new(Micros(500_000));
     let mut mapper = Mapper::new(&start, MapperConfig::default()).unwrap();
-    let (mut errors, mut adrift) = (Vec::new(), Vec::new());
+    let (mut errors, mut adrift, mut unseen) = (Vec::new(), Vec::new(), Vec::new());
     for seen in seen {
         match seen {
             Seen::Sensor(event) => {
@@ -50,12 +52,18 @@ fn drive_with(seed: u64, plan: FloorPlan, way: &[Vector2<f64>], reach: f64) -> D
                 mapper.step(&scan.view(), |time| history.at(time).unwrap()).unwrap();
                 let truth = robot.pose_at(scan.view().beams().last().unwrap().time);
                 errors.push((position(&mapper.pose()) - position(&truth)).norm());
-                let covariance = mapper.adrift();
-                adrift.push((covariance.m11 + covariance.m22).sqrt());
+                let deviation = |covariance: Matrix3<f64>| (covariance.m11 + covariance.m22).sqrt();
+                adrift.push(deviation(mapper.adrift()));
+                unseen.push(mapper.unseen().map(deviation));
             }
         }
     }
-    Drive { mapper, errors, adrift }
+    Drive {
+        mapper,
+        errors,
+        adrift,
+        unseen,
+    }
 }
 
 fn worst(errors: &[f64]) -> f64 {
@@ -90,6 +98,7 @@ fn a_loop_ends_where_it_began_and_walls_are_not_double() {
     assert!(worst(&drive.errors) < 0.05, "{}", worst(&drive.errors));
     assert!(*drive.errors.last().unwrap() < 0.01);
     assert_eq!(worst(&drive.adrift), 0.0, "walls held it all the time");
+    assert!(drive.unseen.iter().all(|unseen| *unseen == Some(0.0)));
     let thickest = thickest(&mut drive.mapper, plan.walls());
     assert!(thickest < 0.08, "{thickest}");
 }
@@ -114,6 +123,9 @@ fn on_open_ground_the_robot_says_how_far_it_may_have_drifted() {
     for (error, adrift) in drive.errors.iter().zip(&drive.adrift) {
         assert!(*error < 3.0 * adrift + 0.05, "{error} m off, and it says {adrift} m");
     }
+    let blind = drive.unseen.iter().filter(|unseen| unseen.is_none()).count();
+    assert!(blind > drive.unseen.len() / 3, "{blind} of {}", drive.unseen.len());
+    assert!(matches!(drive.unseen.last(), Some(Some(unseen)) if *unseen < 0.05));
     let last = *drive.adrift.last().unwrap();
     assert!(last < 0.05 && drive.mapper.loops() > 0, "{last}");
 }
