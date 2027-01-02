@@ -325,24 +325,25 @@ height_m = 12.0
 The simulated receiver works everywhere, even in a building. `gnss_outage` in `[source]` says when it has no fixes.
 
 A real receiver is off by about the same for minutes. [`lasting`](fly.md) in `[sensors.gnss]` simulates that, and the navigation is told how large that error is. In ten
-simulated drives over the field below, with 1.5 m along north and along east for about five minutes, the navigation said from the fifth minute on that it was good to 1.1 to 1.5 m,
-and was off by 1.2 to 1.4 m. Before, it was surer than it should have been: half a minute after the start, the robot was 0.16 m off and said 0.04 m, and for the next two minutes it was up to 1.7
-times as far off as it said.
+simulated drives over the field below, with 1.5 m along north and along east for about five minutes, the robot was off by 0.08 m half a minute after the start and said 0.15 m. From
+the fifth minute on, it was off by 1.1 to 1.3 m and said 1.2 to 1.5 m. Between one and a half and two and a half minutes, it was up to twice as far off as it said, along its way:
+its wheels are off by the same half percent for the whole drive, and the navigation takes that for noise.
 
 | | Without GNSS | With GNSS |
 |---|---|---|
 | Where walls surround the robot | the map leads, to a few centimetres | the same |
-| Where the lidar sees nothing | the robot goes by its wheels, and drifts without a limit | it is as good as its receiver |
+| Where the lidar sees nothing | the robot goes by its motion, drifts without a limit, and says how far | it is as good as its receiver |
 | Where it comes back to what is on its map | it finds itself on the map again | the same, if GNSS agrees |
 | When GNSS goes, or the navigation rejects it for 10 s, on open ground | | it goes on by its motion, for as long as that is better than its map |
 
 We recommend GNSS, or another source of positions such as [motion capture or tags](../extending/outside.md), wherever the robot drives far
 from anything that its lidar can see. In the yard above it makes little difference: in 24 seeds each, the robot was mostly within half a metre of
-its goals with and without GNSS, and at worst 0.7 m off with it and 1.8 m without. On a field with nothing on it, it does:
+its goals with and without GNSS, and at worst 0.6 m off with it and 2.0 m without. On a field with nothing on it, it does:
 
 ![On a field, the robot with GNSS stays within 0.9 m of its four goals. Without, it is up to 30 m off](../../figures/drive-field.svg)
 
-That is `examples/drive-field.toml`, 360 m with and without `[sensors.gnss]`. Without GNSS, the robot believes that it has reached its goals.
+That is `examples/drive-field.toml`, 360 m with and without `[sensors.gnss]`. Without GNSS, the robot believes that it has reached its goals, but it
+knows how far off it may be: in four simulated drives, it was 9.5 m off after 324 s, and said 9.8 m.
 
 **Without GNSS, a magnetometer helps most.** On open ground, a robot gets lost because its heading drifts, and that is what a magnetometer holds. It needs the
 same place on the Earth, and the day, because the Earth's field changes over the years:
@@ -359,8 +360,8 @@ These are the same 360 m without GNSS, in four seeds each. The distance is the f
 
 | | Without a magnetometer | With one |
 |---|---|---|
-| Wheels | 3.1 to 27.5 m | 1.9 to 3.9 m |
-| Wheels and an IMU | 6.6 to 28.5 m | 1.3 to 3.2 m |
+| Wheels | 3.1 to 27.5 m | 0.4 to 1.0 m |
+| Wheels and an IMU | 3.8 to 26.2 m | 0.6 to 0.9 m |
 
 !!! warning "Steel turns a compass"
 

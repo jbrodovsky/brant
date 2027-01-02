@@ -12,6 +12,9 @@ are needed because of people: somebody who walks along with the robot looks like
 somewhere else. In a long bare corridor the
 walls do not show how far along the corridor the robot went; there, `Mapper` relies on wheel odometry until features reappear.
 
+`mapper.unseen()` says what the last scan left open of where the robot is beside the walls around it: nothing between walls, the way along a corridor, and everything
+on open ground. An estimator that has the wheels already must not get them again as a place on the map, or it becomes far too sure of itself.
+
 ### Closing loops
 
 When the robot comes back to where it was before, it recognizes the walls and spreads the error that has built up over the whole
