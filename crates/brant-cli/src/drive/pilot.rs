@@ -13,6 +13,7 @@ use brant::{
     HeadingSpeed, LocalPose, LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower,
     PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
+use strapdown::nalgebra::Matrix2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
@@ -302,8 +303,16 @@ impl Pilot {
 
     /// How well the navigation knows where the robot is: the standard deviation of north and east together.
     pub(super) fn known_to(&self) -> Length {
-        let covariance = self.solution.position_covariance.si();
-        Length::new::<meter>((covariance.m11 + covariance.m22).sqrt())
+        Length::new::<meter>(self.position_covariance().trace().sqrt())
+    }
+
+    /// The same as the covariance of north and east, in metres.
+    pub(super) fn position_covariance(&self) -> Matrix2<f64> {
+        self.solution
+            .position_covariance
+            .si()
+            .fixed_view::<2, 2>(0, 0)
+            .into_owned()
     }
 
     /// Whether the robot can be steered.

@@ -99,6 +99,40 @@ fn a_filter_told_too_little_noise_is_found_out() {
     assert!(text.contains("with estimator.imu_noise_scale = 5."), "{text}");
 }
 
+/// Outside of its shed, its lidar sees nothing on a field and a few boxes in a yard. Neither holds the map that it makes, so its
+/// navigation must not take that for exact.
+#[test]
+fn a_robot_that_leaves_its_shed_knows_how_sure_it_is() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let examples = examples.to_str().unwrap().replace('\\', "/");
+    let absolute = |file: &str| format!("\"{examples}/{file}\"");
+    let (shed, yard) = (absolute("shed.toml"), absolute("yard.toml"));
+    let in_the_yard = [
+        ("\"examples/shed.toml\"", shed.as_str()),
+        ("\"examples/yard.toml\"", yard.as_str()),
+        ("[[goal]]\nnorth_m = 12.0\neast_m = 32.0\n", ""),
+        ("[[goal]]\nnorth_m = 8.5\neast_m = 2.5\n", ""),
+    ];
+    let on_a_field = [
+        ("\"examples/shed.toml\"", shed.as_str()),
+        ("north_m = 100\n", "north_m = 40\n"),
+        ("[[goal]]\nnorth_m = 100\neast_m = 100\n", ""),
+        ("[[goal]]\nnorth_m = 20\neast_m = 100\n", ""),
+        ("[[goal]]\nnorth_m = 8.5\neast_m = 2.5\n", ""),
+    ];
+    for (name, example, changes) in [
+        ("yard", "drive-outdoors.toml", &in_the_yard[..]),
+        ("field", "drive-field.toml", &on_a_field[..]),
+    ] {
+        let study = studied(&config(name, example, changes), 6);
+        let [position, ..] = study.ratios().unwrap();
+        assert!(
+            position < 1.5,
+            "{name}: {position} times as far off as it says\n{study}"
+        );
+    }
+}
+
 /// What can't be studied is refused before anything runs, with the reason.
 #[test]
 fn what_has_no_study_says_why() {
